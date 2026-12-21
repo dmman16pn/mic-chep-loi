@@ -39,4 +39,20 @@ ok("chưa đăng nhập + không whisper -> lượt hỏng, có ghi lỗi") {
     setenv("MIC_CODEX_AUTH", "/khong/co", 1); setenv("MIC_WHISPER_BIN", "/khong/co", 1)
     let l = Loi.chep(wav); try kiem(l["ok"] as? Bool == false); try kiem((l["loi"] as? String ?? "").contains("Chưa đăng nhập"))
 }
-print("XANH \(n) phép")
+ok("Shift: 2 lần nhanh = cham2, 1 lần = cham1") {
+    var b = BoShift()
+    try kiem(b.shift(xuong: true, t: 0) == .khong); try kiem(b.shift(xuong: false, t: 0.1) == .cham1)
+    _ = b.shift(xuong: true, t: 0.25); try kiem(b.shift(xuong: false, t: 0.33) == .cham2)
+    _ = b.shift(xuong: true, t: 0.5); try kiem(b.shift(xuong: false, t: 0.55) == .cham1)   // lần thứ 3 bắt đầu cặp mới
+}
+ok("Shift: gõ chữ hoa / giữ lâu / cách xa / kèm ⌘ không tính") {
+    var b = BoShift()
+    _ = b.shift(xuong: true, t: 0); b.phimKhac(); try kiem(b.shift(xuong: false, t: 0.1) == .khong)       // Shift+A
+    _ = b.shift(xuong: true, t: 1); try kiem(b.shift(xuong: false, t: 1.6) == .khong)                    // giữ 0,6s
+    _ = b.shift(xuong: true, t: 2); _ = b.shift(xuong: false, t: 2.1); _ = b.shift(xuong: true, t: 2.8)
+    try kiem(b.shift(xuong: false, t: 2.9) == .cham1)                                                    // cách 0,8s
+    _ = b.shift(xuong: true, t: 3.0); b.phimKhac(); _ = b.shift(xuong: false, t: 3.05)
+    _ = b.shift(xuong: true, t: 3.1); try kiem(b.shift(xuong: false, t: 3.15) == .cham1)                 // có gõ ở giữa
+    _ = b.shift(xuong: true, t: 4, phimBoTroKhac: true); try kiem(b.shift(xuong: false, t: 4.1) == .khong) // ⌘⇧
+}
+print("XANH \(n) phép (cả Shift)")

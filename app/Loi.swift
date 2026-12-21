@@ -248,3 +248,20 @@ enum Loi {
         return r
     }
 }
+
+// ---------- Nhận "Shift bấm 2 lần" / "Shift 1 lần" (thuần logic để test) ----------
+// 1 lần chạm = nhấn rồi nhả Shift trong ≤0,35s, không kèm phím/phím bổ trợ nào khác.
+// 2 lần chạm cách nhau ≤0,4s (không gõ gì ở giữa) = cham2. Gõ chữ có Shift (chữ hoa) không bao giờ tính.
+struct BoShift {
+    enum Kq { case khong, cham1, cham2 }
+    var nhanLuc: Double? = nil, lanLan = false, chamCuoi: Double = -100
+    mutating func shift(xuong: Bool, t: Double, phimBoTroKhac: Bool = false) -> Kq {
+        if xuong { nhanLuc = t; lanLan = phimBoTroKhac; return .khong }
+        guard let n = nhanLuc else { return .khong }
+        nhanLuc = nil
+        if lanLan || phimBoTroKhac || t - n > 0.35 { chamCuoi = -100; return .khong }
+        if t - chamCuoi <= 0.4 { chamCuoi = -100; return .cham2 }
+        chamCuoi = t; return .cham1
+    }
+    mutating func phimKhac() { if nhanLuc != nil { lanLan = true }; chamCuoi = -100 }
+}
