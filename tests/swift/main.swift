@@ -55,4 +55,64 @@ ok("Shift: gõ chữ hoa / giữ lâu / cách xa / kèm ⌘ không tính") {
     _ = b.shift(xuong: true, t: 3.1); try kiem(b.shift(xuong: false, t: 3.15) == .cham1)                 // có gõ ở giữa
     _ = b.shift(xuong: true, t: 4, phimBoTroKhac: true); try kiem(b.shift(xuong: false, t: 4.1) == .khong) // ⌘⇧
 }
-print("XANH \(n) phép (cả Shift)")
+
+// ---------- micro Claude (máy chủ WebSocket giả trong chay-test.sh) ----------
+func wavMacOS(_ giay: Double) -> Data {   // WAV kiểu AVAudioRecorder: có khối đệm FLLR trước "data"
+    var d = Data("RIFF".utf8); d.append(contentsOf: [0, 0, 0, 0]); d.append(Data("WAVE".utf8))
+    func khoi(_ ten: String, _ n: Int, _ noi: Data) { d.append(Data(ten.utf8)); var x = UInt32(n).littleEndian; d.append(Data(bytes: &x, count: 4)); d.append(noi) }
+    khoi("fmt ", 16, Data(count: 16)); khoi("FLLR", 4000, Data(count: 4000)); let am = Int(giay * 32000); khoi("data", am, Data(repeating: 7, count: am))
+    return d
+}
+let wavMac = URL(fileURLWithPath: env["MIC_DU_LIEU"]! + "/mac.wav"); try! wavMacOS(1.5).write(to: wavMac)
+ok("đọc PCM đúng khối data (WAV macOS có khối FLLR)") {
+    let p = Loi.pcm(try Data(contentsOf: wavMac)); try kiem(p.count == 48000 && p.allSatisfy { $0 == 7 }, "\(p.count)")
+    try kiem(Loi.pcm(Data([1, 2, 3])) == Data([1, 2, 3]))
+}
+ok("token Claude: biến môi trường › tệp claude-token › tệp env cấu hình") {
+    unsetenv("MIC_CLAUDE_TOKEN"); unsetenv("CLAUDE_CODE_OAUTH_TOKEN")
+    try kiem(Loi.claudeToken() == nil)
+    let f = env["MIC_DU_LIEU"]! + "/x.env"; try "A=1\nCLAUDE_CODE_OAUTH_TOKEN=\"tk-env\"\n".write(toFile: f, atomically: true, encoding: .utf8)
+    Loi.ghiJson(Loi.fCauHinh, ["claude_env_file": f]); try kiem(Loi.claudeToken() == "tk-env")
+    Loi.luuClaudeToken(" tk-tep \n"); try kiem(Loi.claudeToken() == "tk-tep")
+    try kiem(((try FileManager.default.attributesOfItem(atPath: Loi.fClaudeToken.path))[.posixPermissions] as? Int) == 0o600)
+    setenv("MIC_CLAUDE_TOKEN", "ctk", 1); try kiem(Loi.claudeToken() == "ctk")
+    try? FileManager.default.removeItem(at: Loi.fClaudeToken)
+}
+ok("chọn bộ máy: lưu ở cau-hinh.json, mặc định Claude") {
+    unsetenv("MIC_BO_MAY"); Loi.ghiJson(Loi.fCauHinh, [:]); try kiem(Loi.mayChon == .claude)
+    Loi.datMay(.chatgpt); try kiem(Loi.mayChon == .chatgpt); Loi.datMay(.claude); try kiem(Loi.mayChon == .claude)
+}
+ok("micro Claude: ghép 2 câu, áp bài, ghi nhật ký đường claude") {
+    let l = Loi.chep(wavMac, app: "Zalo")
+    try kiem(l["duong"] as? String == "claude", "\(l)"); try kiem(l["text"] as? String == "Tiểu Mỹ ơi, gọi shin su.", "\(l)")
+    try kiem(l["may_chon"] as? String == "claude"); try kiem(l["loi_claude"] == nil)
+}
+ok("micro Claude: kết nối mở sẵn lúc bắt đầu nói vẫn chép đúng") {
+    guard let kn = Loi.ClaudeKetNoi() else { throw NSError(domain: "test", code: 1) }
+    Thread.sleep(forTimeInterval: 0.3)
+    let l = Loi.chep(wavMac, ketNoi: kn); try kiem(l["duong"] as? String == "claude" && l["ok"] as? Bool == true, "\(l)")
+}
+ok("micro Claude: im lặng/quá ngắn -> 'Không nghe rõ', không bịa chữ") {
+    let f = URL(fileURLWithPath: env["MIC_DU_LIEU"]! + "/ngan.wav"); try wavMacOS(0.5).write(to: f)
+    let l = Loi.chep(f); try kiem(l["ok"] as? Bool == false && l["loi"] as? String == "Không nghe rõ", "\(l)")
+}
+ok("Claude HTTP 401 -> tự dùng ChatGPT; 2 lượt liền -> báo đúng micro Claude 1 lần") {
+    setenv("MIC_CLAUDE_URL", env["MIC_URL_WS_LOI"]!, 1); setenv("MIC_TRANSCRIBE_URL", env["MIC_TRANSCRIBE_URL"]!, 1)
+    let auth = env["MIC_DU_LIEU"]! + "/auth.json"; setenv("MIC_CODEX_AUTH", auth, 1)
+    let truoc = baoDaGui.count
+    let l = Loi.chep(wavMac); try kiem(l["duong"] as? String == "nhanh", "\(l)"); try kiem((l["loi_claude"] as? String ?? "").contains("401"), "\(l)")
+    try kiem(baoDaGui.count == truoc); _ = Loi.chep(wavMac)
+    try kiem(baoDaGui.count == truoc + 1 && baoDaGui.last!.contains("micro Claude"), "\(baoDaGui)")
+    setenv("MIC_CLAUDE_URL", env["MIC_CLAUDE_URL"]!, 1)
+}
+ok("chọn ChatGPT: ChatGPT hỏng -> tự dùng Claude") {
+    Loi.datMay(.chatgpt); setenv("MIC_TRANSCRIBE_URL", env["MIC_URL_LOI"]!, 1)
+    let l = Loi.chep(wavMac); try kiem(l["duong"] as? String == "claude" && l["may_chon"] as? String == "chatgpt", "\(l)")
+    try kiem((l["loi_nhanh"] as? String ?? "").contains("401")); Loi.datMay(.claude)
+}
+ok("trạng thái vòng: số lượt / TB / hỏng của từng bộ máy") {
+    let t = Loi.trangThai(), m = t["may"] as? [String: [String: Int]] ?? [:]
+    try kiem((m["claude"]?["luot"] ?? 0) >= 3 && (m["claude"]?["hong"] ?? 0) >= 2, "\(m)")
+    try kiem((m["chatgpt"]?["luot"] ?? 0) >= 2 && t["may_chon"] as? String == "claude", "\(t)")
+}
+print("XANH \(n) phép (cả Shift + micro Claude)")

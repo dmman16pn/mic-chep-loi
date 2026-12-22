@@ -1,4 +1,5 @@
-// Lõi Mic Chép Lời: chép lời, sổ bài học, nhật ký từng lượt, đếm lỗi + báo, đăng nhập/làm mới phiên ChatGPT qua Codex.
+// Lõi Mic Chép Lời: chép lời (micro Claude hoặc ChatGPT, dự phòng whisper), sổ bài học, nhật ký từng lượt, đếm lỗi + báo,
+// đăng nhập/làm mới phiên ChatGPT qua Codex.
 // Không phụ thuộc giao diện để test riêng được (tests/test_loi.swift).
 import Foundation
 
@@ -145,6 +146,141 @@ enum Loi {
         return ok
     }
 
+    // ---------- bộ máy chép lời (chọn ở menu icon) ----------
+    enum May: String, CaseIterable {
+        case claude, chatgpt
+        var ten: String { self == .claude ? "Claude" : "ChatGPT" }
+        var duong: String { self == .claude ? "claude" : "nhanh" }   // "nhanh" = ChatGPT (giữ tên cũ trong nhật ký)
+        var khac: May { self == .claude ? .chatgpt : .claude }
+    }
+    static var mayChon: May {
+        if let e = ProcessInfo.processInfo.environment["MIC_BO_MAY"], let m = May(rawValue: e) { return m }
+        return May(rawValue: cauHinh()["bo_may"] as? String ?? "") ?? .claude
+    }
+    static func datMay(_ m: May) { var c = cauHinh(); c["bo_may"] = m.rawValue; ghiJson(fCauHinh, c) }
+    static func coMay(_ m: May) -> Bool { m == .claude ? claudeToken() != nil : daDangNhap }
+
+    // ---------- phiên Claude ----------
+    static var fClaudeToken: URL { thuMuc.appendingPathComponent("claude-token") }
+    static var urlClaude: String { ProcessInfo.processInfo.environment["MIC_CLAUDE_URL"] ?? "wss://api.anthropic.com/api/ws/speech_to_text/voice_stream" }
+    /// Token OAuth Claude (gói Pro/Max, tạo bằng `claude setup-token`). Thứ tự: MIC_CLAUDE_TOKEN (test) › CLAUDE_CODE_OAUTH_TOKEN
+    /// › tệp claude-token trong thư mục dữ liệu (menu › Token Claude) › dòng CLAUDE_CODE_OAUTH_TOKEN= trong tệp env (cau-hinh.claude_env_file).
+    static func claudeToken() -> String? {
+        let env = ProcessInfo.processInfo.environment
+        func sach(_ s: String?) -> String? { let t = s?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""; return t.isEmpty ? nil : t }
+        if let t = env["MIC_CLAUDE_TOKEN"] { return sach(t) }
+        if let t = sach(env["CLAUDE_CODE_OAUTH_TOKEN"]) { return t }
+        if let t = sach(try? String(contentsOf: fClaudeToken, encoding: .utf8)) { return t }
+        let f = (cauHinh()["claude_env_file"] as? String).map { NSString(string: $0).expandingTildeInPath }
+        if let f = f, let s = try? String(contentsOfFile: f, encoding: .utf8),
+           let m = try? NSRegularExpression(pattern: "^CLAUDE_CODE_OAUTH_TOKEN=[\"']?([^\"'\\r\\n]+)", options: [.anchorsMatchLines]).firstMatch(in: s, range: NSRange(location: 0, length: (s as NSString).length)) {
+            return sach((s as NSString).substring(with: m.range(at: 1)))
+        }
+        return nil
+    }
+    static func luuClaudeToken(_ t: String) {
+        chuanBi(); try? t.trimmingCharacters(in: .whitespacesAndNewlines).write(to: fClaudeToken, atomically: true, encoding: .utf8)
+        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: fClaudeToken.path)
+    }
+
+    /// PCM 16 kHz mono 16-bit trong tệp WAV (đọc đúng khối "data": WAV của macOS có khối đệm FLLR, không phải luôn 44 byte).
+    static func pcm(_ d: Data) -> Data {
+        guard d.count > 12, d.prefix(4) == Data("RIFF".utf8) else { return d }
+        var i = 12
+        while i + 8 <= d.count {
+            let ten = String(data: d.subdata(in: i..<i + 4), encoding: .ascii) ?? ""
+            let n = Int(d.subdata(in: i + 4..<i + 8).withUnsafeBytes { $0.loadUnaligned(as: UInt32.self) }.littleEndian)
+            if ten == "data" { return d.subdata(in: i + 8..<min(d.count, i + 8 + n)) }
+            i += 8 + n + (n & 1)
+        }
+        return Data()
+    }
+
+    /// Micro Claude: cổng chép lời của Claude Code (WebSocket, PCM 16 kHz). Mở sẵn lúc bắt đầu nói để khi dừng chỉ còn chờ chữ.
+    final class ClaudeKetNoi: NSObject, URLSessionWebSocketDelegate {
+        private var ss: URLSession!, task: URLSessionWebSocketTask!
+        private let q = DispatchQueue(label: "mic.claude"), xongSem = DispatchSemaphore(value: 0)
+        private var chot: [String] = [], tam = "", xong = false, giu: DispatchSourceTimer?
+        private(set) var loi: String?
+        let luc = Date()
+        init?(ngonNgu: String = "vi") {
+            guard let tk = Loi.claudeToken(),
+                  var u = URLComponents(string: Loi.urlClaude) else { return nil }
+            u.queryItems = [("encoding", "linear16"), ("sample_rate", "16000"), ("channels", "1"), ("endpointing_ms", "300"),
+                            ("utterance_end_ms", "1000"), ("language", ngonNgu), ("use_conversation_engine", "true")].map { URLQueryItem(name: $0.0, value: $0.1) }
+            guard let url = u.url else { return nil }
+            super.init()
+            var rq = URLRequest(url: url, timeoutInterval: 15)
+            rq.setValue("Bearer " + tk, forHTTPHeaderField: "Authorization"); rq.setValue("cli", forHTTPHeaderField: "x-app")
+            rq.setValue("claude-cli/2 (external, cli)", forHTTPHeaderField: "User-Agent")
+            let oq = OperationQueue(); oq.underlyingQueue = q; oq.maxConcurrentOperationCount = 1
+            ss = URLSession(configuration: .ephemeral, delegate: self, delegateQueue: oq)
+            task = ss.webSocketTask(with: rq); task.resume(); nhan()
+            let t = DispatchSource.makeTimerSource(queue: q); t.schedule(deadline: .now() + 4, repeating: 4)   // giữ kết nối trong lúc đang nói
+            t.setEventHandler { [weak self] in self?.task.send(.string("{\"type\":\"KeepAlive\"}")) { _ in } }; t.resume(); giu = t
+        }
+        private func ket(_ l: String? = nil) {   // chỉ chạy trên hàng q
+            if xong { return }
+            if let l = l, loi == nil { loi = l }
+            xong = true; giu?.cancel(); xongSem.signal()
+        }
+        private func nhan() {
+            task.receive { [weak self] r in
+                guard let s = self else { return }
+                switch r {
+                case .success(let m):
+                    var d: Data?
+                    switch m { case .string(let t): d = Data(t.utf8); case .data(let x): d = x; @unknown default: break }
+                    if let d = d, let o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] {
+                        switch o["type"] as? String {
+                        case "TranscriptText": s.tam = (o["data"] as? String) ?? s.tam           // chữ tạm của câu đang nói (cộng dồn)
+                        case "TranscriptEndpoint": if !s.tam.isEmpty { s.chot.append(s.tam); s.tam = "" }   // hết 1 câu
+                        case "TranscriptStreamEnd": s.ket()
+                        case "TranscriptError", "Error":
+                            s.ket("Micro Claude báo lỗi: " + String(((o["description"] ?? o["message"] ?? o["error"]).map { "\($0)" } ?? "\(o)").prefix(150)))
+                        default: break
+                        }
+                    }
+                    if !s.xong { s.nhan() }
+                case .failure(let e):
+                    let ma = (s.task.response as? HTTPURLResponse)?.statusCode ?? 0
+                    s.ket(ma >= 300 ? "Cổng chép lời Claude trả HTTP \(ma)" : "Micro Claude mất kết nối: \(e.localizedDescription)")
+                }
+            }
+        }
+        func urlSession(_ s: URLSession, webSocketTask: URLSessionWebSocketTask, didCloseWith c: URLSessionWebSocketTask.CloseCode, reason: Data?) { ket() }
+        func urlSession(_ s: URLSession, task t: URLSessionTask, didCompleteWithError e: Error?) {
+            let ma = (t.response as? HTTPURLResponse)?.statusCode ?? 0
+            ket(ma >= 300 ? "Cổng chép lời Claude trả HTTP \(ma)" : e.map { "Micro Claude: \($0.localizedDescription)" })
+        }
+        var conDung: Bool { q.sync { !xong } }
+        /// Gửi cả đoạn âm thanh rồi chờ chữ (tối đa `han` giây kể từ lúc gửi xong).
+        func chep(_ am: Data, han: Double = 12) throws -> String {
+            var i = 0
+            while i < am.count { let j = min(am.count, i + 6400); task.send(.data(am.subdata(in: i..<j))) { _ in }; i = j }
+            task.send(.string("{\"type\":\"CloseStream\"}")) { _ in }
+            let het = xongSem.wait(timeout: .now() + han) == .timedOut
+            let (text, l): (String, String?) = q.sync {
+                if het { ket("Micro Claude không trả chữ sau \(Int(han))s") }
+                return ((chot + [tam]).filter { !$0.isEmpty }.joined(separator: " "), loi)
+            }
+            dong()
+            if text.isEmpty, let l = l { throw NSError(domain: "mic", code: l.contains("401") ? 401 : 7, userInfo: [NSLocalizedDescriptionKey: l]) }
+            return text.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        func dong() { q.async { self.ket() }; task.cancel(with: .normalClosure, reason: nil); ss.finishTasksAndInvalidate() }
+    }
+    static func chepClaude(_ wav: URL, ketNoi: ClaudeKetNoi? = nil) throws -> String {
+        let am = pcm(try Data(contentsOf: wav))
+        let kn: ClaudeKetNoi
+        if let k = ketNoi, k.conDung { kn = k } else {
+            ketNoi?.dong()
+            guard let k = ClaudeKetNoi() else { throw NSError(domain: "mic", code: 401, userInfo: [NSLocalizedDescriptionKey: "Chưa có token Claude"]) }
+            kn = k
+        }
+        return try kn.chep(am)
+    }
+
     // ---------- chép lời ----------
     static func chepNhanh(_ wav: URL, thuLai: Bool = true) throws -> String {
         guard let (tk, acc) = token() else { throw NSError(domain: "mic", code: 401, userInfo: [NSLocalizedDescriptionKey: "Chưa đăng nhập ChatGPT"]) }
@@ -202,25 +338,40 @@ enum Loi {
         tt[khoa] = d; ghiJson(fTT, tt)
         if bao {
             baoFn("🎤 Mic Chép Lời: " + (khoa == "nhanh"
-                ? "cổng chép lời ChatGPT hỏng 2 lượt liền (\(loi)). Đang dùng dự phòng. Nếu do đăng nhập: chuột phải icon › Đăng nhập ChatGPT."
+                ? "cổng chép lời ChatGPT hỏng 2 lượt liền (\(loi)). Đang dùng dự phòng. Nếu do đăng nhập: bấm icon › Đăng nhập ChatGPT."
+                : khoa == "claude"
+                ? "micro Claude hỏng 2 lượt liền (\(loi)). Đang dùng dự phòng. Nếu do token: bấm icon › Token Claude (tạo bằng lệnh claude setup-token)."
                 : "chép lời hỏng 2 lượt liền (\(loi)). Nhật ký: \(fLuot.path)"))
         }
         return bao
     }
 
     // ---------- 1 lượt ----------
-    static func chep(_ wav: URL, app: String = "") -> [String: Any] {
+    /// 1 lượt: bộ máy đã chọn trước, hỏng thì bộ máy kia, hỏng nữa thì whisper tại máy.
+    static func chep(_ wav: URL, app: String = "", ketNoi: ClaudeKetNoi? = nil) -> [String: Any] {
         chuanBi()
         let t0 = Date(), kich = (try? FileManager.default.attributesOfItem(atPath: wav.path)[.size] as? Int) ?? 0
-        var l: [String: Any] = ["id": UUID().uuidString.lowercased(), "t": iso(), "app": app, "kb": kich / 1024, "giay": max(0, kich - 44) / 32000]
-        var goc = "", duong = "nhanh"
-        do { goc = try chepNhanh(wav); demLoi("nhanh", nil) } catch {
-            l["loi_nhanh"] = String(error.localizedDescription.prefix(200)); demLoi("nhanh", error.localizedDescription)
-            do { goc = try chepWhisper(wav); duong = "whisper" } catch let e2 {
-                l["ok"] = false; l["ms"] = Int(Date().timeIntervalSince(t0) * 1000); l["loi"] = (l["loi_nhanh"] as? String ?? "") + " · " + e2.localizedDescription
+        let chon = mayChon
+        var l: [String: Any] = ["id": UUID().uuidString.lowercased(), "t": iso(), "app": app, "kb": kich / 1024, "giay": max(0, kich - 44) / 32000, "may_chon": chon.rawValue]
+        var kq: String?, duong = "whisper", loiDs: [String] = []
+        for m in [chon, chon.khac] {
+            do {
+                kq = m == .claude ? try chepClaude(wav, ketNoi: ketNoi) : try chepNhanh(wav)
+                duong = m.duong; demLoi(m.duong, nil); break
+            } catch {
+                let e = String(error.localizedDescription.prefix(200))
+                l["loi_" + m.duong] = e; loiDs.append(e)
+                if m == chon || coMay(m) { demLoi(m.duong, e) }   // bộ máy dự phòng chưa cài (không token) thì không tính hỏng
+            }
+        }
+        ketNoi?.dong()   // kết nối mở sẵn không dùng tới (vd. Claude không phải bộ máy trả chữ) thì đóng
+        if kq == nil {
+            do { kq = try chepWhisper(wav); duong = "whisper" } catch let e2 {
+                l["ok"] = false; l["ms"] = Int(Date().timeIntervalSince(t0) * 1000); l["loi"] = (loiDs + [e2.localizedDescription]).joined(separator: " · ")
                 ghiLuot(l); demLoi("chep", l["loi"] as? String); return l
             }
         }
+        let goc = kq ?? ""
         var ds = docSo()
         let (text, thay) = apBai(goc, ds)
         if !thay.isEmpty { for i in ds.indices where thay.contains(ds[i].id) { ds[i].dem += 1 }; ghiSo(ds, saoLuu: false) }
@@ -245,6 +396,14 @@ enum Loi {
         var r: [String: Any] = ["tong_luot": tong, "bai_bat": ds.filter { $0.bat }.count, "bai_tong": ds.count]
         if let h = ds.map({ $0.ngay }).max() { r["hoc_cuoi"] = h }
         if !tot.isEmpty { r["ms_tb"] = tot.reduce(0) { $0 + ($1["ms"] as? Int ?? 0) } / tot.count; r["ti_le_nhanh"] = 100 * nhanh.count / tot.count }
+        // So từng bộ máy bằng số thật (200 lượt gần nhất): số lượt trả chữ, thời gian TB, số lần hỏng.
+        var may: [String: Any] = [:]
+        for d in ["claude", "nhanh", "whisper"] {
+            let ok = tot.filter { $0["duong"] as? String == d }, hong = ls.filter { $0["loi_" + d] != nil }.count
+            if ok.isEmpty && hong == 0 { continue }
+            may[d == "nhanh" ? "chatgpt" : d] = ["luot": ok.count, "hong": hong, "ms_tb": ok.isEmpty ? 0 : ok.reduce(0) { $0 + ($1["ms"] as? Int ?? 0) } / ok.count]
+        }
+        r["may"] = may; r["may_chon"] = mayChon.rawValue
         return r
     }
 }

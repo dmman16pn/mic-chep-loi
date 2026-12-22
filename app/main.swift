@@ -1,15 +1,16 @@
-// Mic Chép Lời 2.0 — nói thành chữ, dán vào đúng chỗ con trỏ.
-// Bắt đầu: bấm Shift 2 lần (hoặc ⌃⌥Space, hoặc bấm icon) -> ô micro hiện cạnh con trỏ.
-// Dừng: bấm Shift 1 lần (hoặc bấm icon / ⌃⌥Space). Esc = huỷ. Chép lời ~1s qua tài khoản ChatGPT rồi tự dán.
+// Mic Chép Lời 2.1 — nói thành chữ, dán vào đúng chỗ con trỏ.
+// Bắt đầu: bấm Shift 2 lần (hoặc ⌃⌥Space) -> ô micro hiện cạnh con trỏ. Bấm icon = menu chọn bộ máy (Claude / ChatGPT).
+// Dừng: bấm Shift 1 lần (hoặc bấm icon / ⌃⌥Space). Esc = huỷ. Chép lời ~1s qua micro Claude hoặc ChatGPT rồi tự dán.
 import AppKit
 import AVFoundation
 import Carbon.HIToolbox
-import ServiceManagement
 
 let CO = CGFloat(56)
 let XANH = NSColor(calibratedRed: 0.10, green: 0.45, blue: 0.98, alpha: 1)
 let XANH_DAM = NSColor(calibratedRed: 0.05, green: 0.28, blue: 0.75, alpha: 1)
 let DAU_APP: Int64 = 0x4D49_4343   // đánh dấu phím do app tự gửi lại, để không bắt lại chính nó
+let TIN_MO = "com.shinsu.mic-chep-loi.mo"
+let NHAN_LAUNCHD = "com.shinsu.mic-chep-loi"   // LaunchAgent giữ app luôn chạy (KeepAlive), cài bởi cai-dat.sh
 
 func veBieuTuong(_ ten: String, _ o: NSRect, co: CGFloat) {
     guard let img = NSImage(systemSymbolName: ten, accessibilityDescription: nil)?.withSymbolConfiguration(.init(pointSize: co, weight: .semibold)) else { return }
@@ -36,7 +37,7 @@ final class MicView: NSView {
     var tt: TT = .nghi { didSet { needsDisplay = true } }
     var nhan = "" { didSet { needsDisplay = true } }
     var nhip: CGFloat = 0
-    var bam: (() -> Void)?, menuFn: (() -> NSMenu)?
+    var bam: ((NSEvent) -> Void)?, menuFn: (() -> NSMenu)?
     private var diemDau: NSPoint = .zero, keo = false
     override func draw(_ r: NSRect) {
         let o = NSRect(x: (bounds.width - CO) / 2, y: bounds.height - CO - 4, width: CO, height: CO)
@@ -62,7 +63,7 @@ final class MicView: NSView {
     }
     override func mouseUp(with e: NSEvent) {
         if keo, let w = window { UserDefaults.standard.set(NSStringFromPoint(w.frame.origin), forKey: "viTri"); return }
-        bam?()
+        bam?(e)
     }
     override func rightMouseDown(with e: NSEvent) { if let m = menuFn?() { NSMenu.popUpContextMenu(m, with: e, for: self) } }
     override func acceptsFirstMouse(for e: NSEvent?) -> Bool { true }
@@ -97,7 +98,7 @@ final class HuongDan: NSObject {
             st.edgeInsets = NSEdgeInsets(top: 20, left: 22, bottom: 20, right: 22)
             let tieu = NSTextField(wrappingLabelWithString: "Nói thành chữ ở bất kỳ ô nhập nào: bấm phím Shift 2 lần để bắt đầu nói, bấm Shift 1 lần để dừng — chữ tự điền vào chỗ con trỏ.\nCần 3 bước dưới đây (làm 1 lần):")
             tieu.font = .systemFont(ofSize: 13); st.addArrangedSubview(tieu)
-            for (i, (ten, nut)) in [("1. Đăng nhập tài khoản ChatGPT", "Đăng nhập"), ("2. Cho phép dùng Micro", "Cho phép"),
+            for (i, (ten, nut)) in [("1. Tài khoản Claude hoặc ChatGPT", "Đăng nhập"), ("2. Cho phép dùng Micro", "Cho phép"),
                                     ("3. Cho phép Trợ năng (để nghe phím Shift và tự dán chữ)", "Mở Cài đặt")].enumerated() {
                 let hang = NSStackView(); hang.orientation = .horizontal; hang.spacing = 10
                 let nhan = NSTextField(labelWithString: ten); nhan.font = .systemFont(ofSize: 13, weight: .medium)
@@ -113,10 +114,10 @@ final class HuongDan: NSObject {
         hen?.invalidate(); hen = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.capNhat() }
     }
     func capNhat() {
-        let ok = [Loi.daDangNhap, AVCaptureDevice.authorizationStatus(for: .audio) == .authorized, AXIsProcessTrusted()]
-        let goc = ["1. Đăng nhập tài khoản ChatGPT", "2. Cho phép dùng Micro", "3. Cho phép Trợ năng (để nghe phím Shift và tự dán chữ)"]
+        let ok = [Loi.daDangNhap || Loi.coMay(.claude), AVCaptureDevice.authorizationStatus(for: .audio) == .authorized, AXIsProcessTrusted()]
+        let goc = [Loi.coMay(.claude) ? "1. Micro Claude đã có token" + (Loi.daDangNhap ? " · ChatGPT đã đăng nhập" : "") : "1. Đăng nhập tài khoản ChatGPT (hoặc thêm token Claude ở menu)", "2. Cho phép dùng Micro", "3. Cho phép Trợ năng (để nghe phím Shift và tự dán chữ)"]
         for (i, (n, b)) in dong.enumerated() { n.stringValue = (ok[i] ? "✅ " : "⬜️ ") + goc[i]; b.isEnabled = !ok[i] || i == 0
-            if i == 0 { b.title = ok[0] ? "Đăng nhập lại" : (app?.dangDangNhap == true ? "Đang chờ…" : "Đăng nhập") } }
+            if i == 0 { b.title = Loi.daDangNhap ? "ChatGPT lại" : (app?.dangDangNhap == true ? "Đang chờ…" : "Đăng nhập ChatGPT") } }
         app?.thuBatPhim()
     }
     @objc func bam(_ b: NSButton) {
@@ -140,6 +141,7 @@ final class App: NSObject, NSApplicationDelegate {
     var luotCuoi: [String: Any]?
     var tap: CFMachPort?, boShift = BoShift(), nuotLen: [Int64: Int] = [:], lanShiftCuoi: String?, henPhim: Timer?
     var phienLogin: Loi.CodexPhien?, dangDangNhap = false
+    var claudeKN: Loi.ClaudeKetNoi?, henTamTat: Timer?
     let huongDan = HuongDan()
     var tt: TT = .nghi { didSet { view.tt = tt; pillV.tt = tt } }
     let ud = UserDefaults.standard
@@ -151,8 +153,8 @@ final class App: NSObject, NSApplicationDelegate {
         if let s = ud.string(forKey: "viTri") { o = NSPointFromString(s) }
         icon = Panel.tao(NSRect(origin: o, size: NSSize(width: w, height: h)))
         view = MicView(frame: NSRect(x: 0, y: 0, width: w, height: h))
-        view.bam = { [weak self] in self?.batTat() }; view.menuFn = { [weak self] in self?.taoMenu() ?? NSMenu() }
-        view.toolTip = "Shift ×2 hoặc bấm để nói · Shift ×1 hoặc bấm lần nữa để điền chữ"
+        view.bam = { [weak self] e in self?.bamIcon(e) }; view.menuFn = { [weak self] in self?.taoMenu() ?? NSMenu() }
+        view.toolTip = "Shift ×2 để nói · Shift ×1 để dừng & điền chữ · bấm icon để chọn bộ máy Claude/ChatGPT"
         icon.contentView = view
         if !NSScreen.screens.contains(where: { $0.frame.intersects(icon.frame) }) { icon.setFrameOrigin(NSPoint(x: man.maxX - w - 24, y: man.minY + 120)) }
         if ud.bool(forKey: "hienIcon") { icon.orderFrontRegardless() }
@@ -166,7 +168,28 @@ final class App: NSObject, NSApplicationDelegate {
 
         dangKyPhimTat(); huongDan.app = self; thuBatPhim()
         henPhim = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.thuBatPhim() }   // vừa cấp quyền là chạy, không cần mở lại app
-        if !Loi.daDangNhap || AVCaptureDevice.authorizationStatus(for: .audio) != .authorized || !AXIsProcessTrusted() { huongDan.hien() }
+        // Mở app lần nữa (Finder/Spotlight) khi đang chạy = bật lại ngay nếu đang tạm tắt.
+        DistributedNotificationCenter.default().addObserver(forName: Notification.Name(TIN_MO), object: nil, queue: .main) { [weak self] _ in self?.moLai() }
+        if ud.double(forKey: "tamTatDen") > Date().timeIntervalSince1970 { apTamTat(); return }
+        if !(Loi.daDangNhap || Loi.coMay(.claude)) || AVCaptureDevice.authorizationStatus(for: .audio) != .authorized || !AXIsProcessTrusted() { huongDan.hien() }
+    }
+    var dangTamTat: Bool { ud.double(forKey: "tamTatDen") > Date().timeIntervalSince1970 }
+    /// Bấm icon: đang nghe thì dừng & điền; còn lại mở menu (chọn bộ máy, dạy từ, …).
+    func bamIcon(_ e: NSEvent) {
+        if tt == .ghi { dungGhi(); return }
+        NSMenu.popUpContextMenu(taoMenu(), with: e, for: view)
+    }
+    // ----- tạm tắt (app luôn được launchd chạy lại khi bị tắt, nên "tắt" = ẩn có hẹn giờ) -----
+    @objc func tamTat1h() { ud.set(Date().timeIntervalSince1970 + 3600, forKey: "tamTatDen"); apTamTat() }
+    func apTamTat() {
+        if tt == .ghi { huyGhi() }
+        icon.orderOut(nil); menuBar.isVisible = false
+        henTamTat?.invalidate()
+        henTamTat = Timer.scheduledTimer(withTimeInterval: max(1, ud.double(forKey: "tamTatDen") - Date().timeIntervalSince1970), repeats: false) { [weak self] _ in self?.moLai() }
+    }
+    func moLai() {
+        henTamTat?.invalidate(); ud.removeObject(forKey: "tamTatDen")
+        menuBar.isVisible = true; if ud.bool(forKey: "hienIcon") { icon.orderFrontRegardless() }
     }
     @objc func moMenuBar() { menuBar.menu = taoMenu(); menuBar.button?.performClick(nil); menuBar.menu = nil }
 
@@ -174,7 +197,7 @@ final class App: NSObject, NSApplicationDelegate {
     func dangKyPhimTat() {
         var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
         InstallEventHandler(GetApplicationEventTarget(), { _, _, u in
-            let me = Unmanaged<App>.fromOpaque(u!).takeUnretainedValue(); DispatchQueue.main.async { me.batTat() }; return noErr
+            let me = Unmanaged<App>.fromOpaque(u!).takeUnretainedValue(); DispatchQueue.main.async { if !me.dangTamTat { me.batTat() } }; return noErr
         }, 1, &spec, Unmanaged.passUnretained(self).toOpaque(), nil)
         var ref: EventHotKeyRef?
         RegisterEventHotKey(UInt32(kVK_Space), UInt32(controlKey | optionKey), EventHotKeyID(signature: 0x4D49_4343, id: 1), GetApplicationEventTarget(), 0, &ref)
@@ -207,7 +230,7 @@ final class App: NSObject, NSApplicationDelegate {
     func gui(_ e: CGEvent) { e.setIntegerValueField(.eventSourceUserData, value: DAU_APP); e.post(tap: .cgSessionEventTap) }
     func xuLyPhim(_ type: CGEventType, _ ev: CGEvent) -> Unmanaged<CGEvent>? {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput { if let t = tap { CGEvent.tapEnable(tap: t, enable: true) }; return Unmanaged.passUnretained(ev) }
-        if ev.getIntegerValueField(.eventSourceUserData) == DAU_APP { return Unmanaged.passUnretained(ev) }
+        if ev.getIntegerValueField(.eventSourceUserData) == DAU_APP || dangTamTat { return Unmanaged.passUnretained(ev) }
         let ma = ev.getIntegerValueField(.keyboardEventKeycode), t = ProcessInfo.processInfo.systemUptime
         if type == .flagsChanged {
             guard ma == Int64(kVK_Shift) || ma == Int64(kVK_RightShift) else { boShift.phimKhac(); return Unmanaged.passUnretained(ev) }
@@ -270,7 +293,7 @@ final class App: NSObject, NSApplicationDelegate {
     // ----- ghi âm -----
     func batTat() { switch tt { case .ghi: dungGhi(); case .chep: NSSound.beep(); default: batGhi() } }
     func batGhi() {
-        guard Loi.daDangNhap || Loi.timWhisper() != nil else { huongDan.hien(); return }
+        guard Loi.daDangNhap || Loi.coMay(.claude) || Loi.timWhisper() != nil else { huongDan.hien(); return }
         guard AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else {
             if AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
                 AVCaptureDevice.requestAccess(for: .audio) { ok in DispatchQueue.main.async { if ok { self.batGhi() } } }
@@ -282,6 +305,7 @@ final class App: NSObject, NSApplicationDelegate {
                                   AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false]
         guard let r = try? AVAudioRecorder(url: f, settings: set), r.record() else { baoXong("Không mở được micro", loi: true); return }
         rec = r; r.isMeteringEnabled = true; fileGhi = f; batDau = Date(); hen?.invalidate(); tt = .ghi
+        claudeKN?.dong(); claudeKN = Loi.mayChon == .claude ? Loi.ClaudeKetNoi() : nil   // mở sẵn kết nối Claude trong lúc nói -> dừng là có chữ ngay
         view.nhan = "0s"; hienPill("Đang nghe… bấm Shift để dừng")
         nhipT?.invalidate()
         nhipT = Timer.scheduledTimer(withTimeInterval: 0.08, repeats: true) { [weak self] _ in
@@ -294,7 +318,7 @@ final class App: NSObject, NSApplicationDelegate {
         }
     }
     @objc func huyGhi() {
-        nhipT?.invalidate(); rec?.stop(); rec = nil
+        nhipT?.invalidate(); rec?.stop(); rec = nil; claudeKN?.dong(); claudeKN = nil
         if let f = fileGhi { try? FileManager.default.removeItem(at: f) }
         tt = .nghi; view.nhan = ""; pill.orderOut(nil)
     }
@@ -303,9 +327,9 @@ final class App: NSObject, NSApplicationDelegate {
         guard let f = fileGhi else { return }
         if Date().timeIntervalSince(batDau) < 0.6 { huyGhi(); return }
         tt = .chep; view.nhan = "đang chép…"; hienPill("Đang chép lời…")
-        let appDich = NSWorkspace.shared.frontmostApplication
+        let appDich = NSWorkspace.shared.frontmostApplication, kn = claudeKN; claudeKN = nil
         DispatchQueue.global().async {
-            let j = Loi.chep(f, app: appDich?.localizedName ?? "")
+            let j = Loi.chep(f, app: appDich?.localizedName ?? "", ketNoi: kn)
             try? FileManager.default.removeItem(at: f)
             DispatchQueue.main.async {
                 guard j["ok"] as? Bool == true, let text = j["text"] as? String, !text.isEmpty else {
@@ -315,7 +339,8 @@ final class App: NSObject, NSApplicationDelegate {
                 self.luotCuoi = j
                 let ms = Double(j["ms"] as? Int ?? 0), thay = (j["thay"] as? [Any])?.count ?? 0
                 let daDan = self.dan(text, vao: appDich)
-                self.baoXong(String(format: "%.1fs", ms / 1000).replacingOccurrences(of: ".", with: ",") + (thay > 0 ? " · áp \(thay) từ" : "") + (daDan ? "" : " · ⌘V để dán"), loi: false)
+                let may = ["claude": " · Claude", "nhanh": " · ChatGPT", "whisper": " · whisper"][j["duong"] as? String ?? ""] ?? ""
+                self.baoXong(String(format: "%.1fs", ms / 1000).replacingOccurrences(of: ".", with: ",") + may + (thay > 0 ? " · áp \(thay) từ" : "") + (daDan ? "" : " · ⌘V để dán"), loi: false)
             }
         }
     }
@@ -380,6 +405,16 @@ final class App: NSObject, NSApplicationDelegate {
             if let o = on { i.state = o ? .on : .off }; m.addItem(i)
         }
         if tt == .ghi { muc("Huỷ ghi âm (Esc)", #selector(huyGhi)); m.addItem(.separator()) }
+        muc("Bộ máy chép lời:", nil)
+        let chon = Loi.mayChon
+        for may in Loi.May.allCases {
+            let ghiChu = Loi.coMay(may) ? (may == .claude ? "Anthropic" : "OpenAI") : (may == .claude ? "chưa có token" : "chưa đăng nhập")
+            let i = NSMenuItem(title: "   \(may.ten)  (\(ghiChu))", action: #selector(chonMay(_:)), keyEquivalent: ""); i.target = self
+            i.representedObject = may.rawValue; i.state = may == chon ? .on : .off; m.addItem(i)
+        }
+        muc("   Hỏng thì tự dùng \(chon.khac.ten), rồi whisper tại máy", nil)
+        m.addItem(.separator())
+        if tt != .ghi { muc("Bắt đầu nói (Shift ×2)", #selector(batGhiMenu)) }
         if let t = luotCuoi?["text"] as? String {
             muc("Lượt vừa rồi: " + String(t.prefix(40)) + (t.count > 40 ? "…" : ""), nil)
             muc("Chép lại lượt vừa rồi", #selector(chepLai))
@@ -391,12 +426,13 @@ final class App: NSObject, NSApplicationDelegate {
         muc(tap == nil ? "⚠️ Phím Shift chưa chạy — cần quyền Trợ năng" : "Shift ×2 để nói, Shift ×1 để dừng", #selector(doiSS), on: ud.bool(forKey: "phimShift") && tap != nil)
         muc("Phím tắt khác: ⌃⌥Space", nil)
         muc("Hiện icon nổi", #selector(doiIcon), on: ud.bool(forKey: "hienIcon"))
-        muc("Mở khi khởi động máy", #selector(batKhoiDong), on: SMAppService.mainApp.status == .enabled)
+        muc(FileManager.default.fileExists(atPath: NSHomeDirectory() + "/Library/LaunchAgents/\(NHAN_LAUNCHD).plist") ? "Tự chạy lại khi bị tắt: đang bật" : "⚠️ Tự chạy lại: chưa cài (chạy lại cai-dat.sh)", nil)
+        muc(Loi.coMay(.claude) ? "Đổi token Claude…" : "⚠️ Thêm token Claude…", #selector(nhapTokenClaude))
         muc(Loi.daDangNhap ? "Đăng nhập ChatGPT lại…" : "⚠️ Đăng nhập ChatGPT…", #selector(moDangNhap))
         if !AXIsProcessTrusted() || AVCaptureDevice.authorizationStatus(for: .audio) != .authorized { muc("⚠️ Cấp quyền Micro / Trợ năng…", #selector(moHuongDan)) }
         else { muc("Hướng dẫn & quyền…", #selector(moHuongDan)) }
         m.addItem(.separator())
-        muc("Thoát Mic Chép Lời", #selector(thoat))
+        muc("Tạm tắt 1 giờ (mở app lại để bật ngay)", #selector(tamTat1h))
         return m
     }
     @objc func moDangNhap() { dangNhap() }
@@ -404,10 +440,15 @@ final class App: NSObject, NSApplicationDelegate {
     @objc func doiSS() { if tap == nil { huongDan.hien() } else { ud.set(!ud.bool(forKey: "phimShift"), forKey: "phimShift"); ghiChanDoan() } }
     @objc func doiIcon() { let h = !ud.bool(forKey: "hienIcon"); ud.set(h, forKey: "hienIcon"); h ? icon.orderFrontRegardless() : icon.orderOut(nil) }
     @objc func chepLai() { if let t = luotCuoi?["text"] as? String { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(t, forType: .string); baoXong("Đã chép", loi: false) } }
-    @objc func thoat() { NSApp.terminate(nil) }
-    @objc func batKhoiDong() {
-        do { if SMAppService.mainApp.status == .enabled { try SMAppService.mainApp.unregister() } else { try SMAppService.mainApp.register() } }
-        catch { thongBao("Không đặt được", error.localizedDescription) }
+    @objc func batGhiMenu() { batGhi() }
+    @objc func chonMay(_ i: NSMenuItem) {
+        guard let r = i.representedObject as? String, let may = Loi.May(rawValue: r) else { return }
+        Loi.datMay(may)
+        if !Loi.coMay(may) { may == .claude ? nhapTokenClaude() : dangNhap() } else { baoXong("Dùng \(may.ten)", loi: false) }
+    }
+    @objc func nhapTokenClaude() {
+        guard let t = hoi("Token micro Claude", "Dán token OAuth của tài khoản Claude (gói Pro/Max).\nTạo bằng lệnh trong Terminal:  claude setup-token\nToken lưu ở \(Loi.fClaudeToken.path) (chỉ tài khoản máy này đọc được).", goiY: "sk-ant-oat01-…"), !t.isEmpty else { return }
+        Loi.luuClaudeToken(t); huongDan.capNhat(); baoXong("Đã lưu token Claude", loi: false)
     }
     func hoi(_ td: String, _ nd: String, goiY: String) -> String? {
         NSApp.activate(ignoringOtherApps: true)
@@ -434,10 +475,12 @@ final class App: NSObject, NSApplicationDelegate {
     @objc func trangThai() {
         let j = Loi.trangThai()
         let ms = (j["ms_tb"] as? Int).map { String(format: "%.1f giây", Double($0) / 1000) } ?? "—"
+        let may = (j["may"] as? [String: [String: Int]] ?? [:]).sorted { $0.key < $1.key }.map { k, v in
+            "  • \(["claude": "Claude", "chatgpt": "ChatGPT", "whisper": "whisper"][k] ?? k): \(v["luot"] ?? 0) lượt, TB \(String(format: "%.1f", Double(v["ms_tb"] ?? 0) / 1000))s, hỏng \(v["hong"] ?? 0)" }.joined(separator: "\n")
         thongBao("Mic Chép Lời — vòng phản hồi",
-                 "Tổng lượt: \(j["tong_luot"] ?? 0)\nThời gian trung bình: \(ms)\nĐi đường nhanh ChatGPT: \(j["ti_le_nhanh"].map { "\($0)%" } ?? "—")\n"
+                 "Bộ máy đang chọn: \(Loi.mayChon.ten)\nTổng lượt: \(j["tong_luot"] ?? 0)\nThời gian trung bình: \(ms)\nTừng bộ máy (200 lượt gần nhất):\n\(may.isEmpty ? "  —" : may)\n"
                  + "Bài học đang bật: \(j["bai_bat"] ?? 0)/\(j["bai_tong"] ?? 0)\nHọc lần cuối: \((j["hoc_cuoi"] as? String)?.prefix(16).replacingOccurrences(of: "T", with: " ") ?? "chưa")\n"
-                 + "Đăng nhập ChatGPT: \(Loi.daDangNhap ? "có" : "CHƯA")\nNhật ký: \(Loi.fLuot.path)")
+                 + "Token Claude: \(Loi.coMay(.claude) ? "có" : "CHƯA") · Đăng nhập ChatGPT: \(Loi.daDangNhap ? "có" : "CHƯA")\nNhật ký: \(Loi.fLuot.path)")
     }
 }
 
@@ -446,15 +489,33 @@ let a = CommandLine.arguments
 func inJson(_ o: Any) { if let d = try? JSONSerialization.data(withJSONObject: o, options: [.sortedKeys]) { print(String(data: d, encoding: .utf8)!) } }
 if a.count > 1 && a[1].hasPrefix("--") {
     switch a[1] {
-    case "--chep" where a.count > 2: inJson(Loi.chep(URL(fileURLWithPath: a[2]), app: "dòng lệnh"))
+    case "--chep" where a.count > 2:
+        if a.count > 3 { setenv("MIC_BO_MAY", a[3], 1) }   // --chep <wav> [claude|chatgpt]
+        // MIC_MO_SAN=<giây>: giống app thật — mở kết nối Claude lúc bắt đầu nói, "nói" chừng ấy giây rồi mới chép (đo độ trễ sau khi dừng)
+        var kn: Loi.ClaudeKetNoi?
+        if let g = Double(ProcessInfo.processInfo.environment["MIC_MO_SAN"] ?? ""), Loi.mayChon == .claude { kn = Loi.ClaudeKetNoi(); Thread.sleep(forTimeInterval: g) }
+        inJson(Loi.chep(URL(fileURLWithPath: a[2]), app: "dòng lệnh", ketNoi: kn))
+    case "--may" where a.count > 2:
+        guard let m = Loi.May(rawValue: a[2]) else { print("Dùng: --may claude|chatgpt"); exit(2) }
+        Loi.datMay(m); inJson(["ok": true, "bo_may": m.rawValue, "co_san": Loi.coMay(m)])
     case "--day" where a.count > 2: do { let (b, g) = try Loi.day(a[2]); inJson(["ok": true, "id": b.id, "gop": g]) } catch { inJson(["ok": false, "loi": error.localizedDescription]); exit(1) }
     case "--so" where a.count > 1:
         if a.count > 3 { do { try Loi.doiBai(a[2], Int(a[3]) ?? -1); inJson(["ok": true]) } catch { inJson(["ok": false, "loi": error.localizedDescription]); exit(1) } }
         else { for b in Loi.docSo() { print("#\(b.id) \(b.bat ? "BẬT" : "tắt")  \(b.sai) → \(b.dung)  (áp \(b.dem) lần · \(b.ngay.prefix(10)) · \(b.nguon))") } }
     case "--trang-thai": inJson(Loi.trangThai().merging(["dang_nhap": Loi.daDangNhap, "codex": Loi.timCodex() ?? ""]) { $1 })
-    default: print("Dùng: --chep <wav> | --day \"sai → đúng\" | --so [bat|tat|xoa <id>] | --trang-thai"); exit(2)
+    default: print("Dùng: --chep <wav> [claude|chatgpt] | --may claude|chatgpt | --day \"sai → đúng\" | --so [bat|tat|xoa <id>] | --trang-thai"); exit(2)
     }
     exit(0)
+}
+// Chỉ 1 bản chạy: bản thứ 2 (mở từ Finder/Spotlight/launchd) báo bản đang chạy "bật lại" rồi thoát.
+func banKhac() -> Bool { NSRunningApplication.runningApplications(withBundleIdentifier: Bundle.main.bundleIdentifier ?? NHAN_LAUNCHD).contains { $0.processIdentifier != getpid() } }
+if banKhac() {
+    if ProcessInfo.processInfo.environment["XPC_SERVICE_NAME"] == NHAN_LAUNCHD {
+        while banKhac() { Thread.sleep(forTimeInterval: 2) }   // bản do launchd giữ: chờ bản kia tắt rồi tự thay (không thoát, tránh vòng mở lại liên tục)
+    } else {
+        DistributedNotificationCenter.default().postNotificationName(Notification.Name(TIN_MO), object: nil, userInfo: nil, deliverImmediately: true)
+        exit(0)
+    }
 }
 let app = NSApplication.shared, d = App()
 app.delegate = d; app.setActivationPolicy(.accessory); app.run()

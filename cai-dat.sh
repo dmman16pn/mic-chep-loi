@@ -27,8 +27,8 @@ cat > "$B/Contents/Info.plist" <<PL
 <key>CFBundleExecutable</key><string>MicChepLoi</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>2.0</string>
-<key>CFBundleVersion</key><string>2</string>
+<key>CFBundleShortVersionString</key><string>2.1</string>
+<key>CFBundleVersion</key><string>3</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>LSUIElement</key><true/>
 <key>NSMicrophoneUsageDescription</key><string>Ghi giọng nói của bạn để chép thành chữ và điền vào chỗ con trỏ.</string>
@@ -37,8 +37,29 @@ PL
 # Ký bằng chứng chỉ Apple Development nếu máy có (giữ quyền Micro/Trợ năng qua các lần build), không thì ký tạm.
 ID=$(security find-identity -v -p codesigning 2>/dev/null | awk '/Apple Development/ {print $2; exit}' || true)
 codesign --force --sign "${ID:--}" "$B" && codesign --verify "$B"
+NHAN=com.shinsu.mic-chep-loi; PL="$HOME/Library/LaunchAgents/$NHAN.plist"; DL="$HOME/Library/Application Support/MicChepLoi"
+launchctl bootout "gui/$(id -u)/$NHAN" 2>/dev/null || true   # dừng bản đang giữ app chạy, để chép đè an toàn
 osascript -e 'quit app id "com.shinsu.mic-chep-loi"' 2>/dev/null || true
 sleep 1
 mkdir -p "$HOME/Applications" && rm -rf "$APP" && cp -R "$B" "$APP"
 echo "✅ Đã cài: $APP"
-[ "${KHONG_MO:-}" = 1 ] || open "$APP"
+# Luôn chạy: launchd mở app khi đăng nhập và tự mở lại nếu app bị tắt/văng (KeepAlive). "Tạm tắt" trong menu chỉ ẩn có hẹn giờ.
+osascript -e 'tell application "System Events" to delete (every login item whose name is "Mic Chep Loi")' >/dev/null 2>&1 || true   # bỏ cách cũ (Login Items), tránh mở 2 lần
+mkdir -p "$HOME/Library/LaunchAgents" "$DL"
+cat > "$PL" <<PL2
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>Label</key><string>$NHAN</string>
+<key>ProgramArguments</key><array><string>$APP/Contents/MacOS/MicChepLoi</string></array>
+<key>RunAtLoad</key><true/>
+<key>KeepAlive</key><true/>
+<key>ThrottleInterval</key><integer>10</integer>
+<key>LimitLoadToSessionType</key><string>Aqua</string>
+<key>ProcessType</key><string>Interactive</string>
+<key>StandardOutPath</key><string>$DL/app.log</string>
+<key>StandardErrorPath</key><string>$DL/app.log</string>
+</dict></plist>
+PL2
+if [ "${KHONG_MO:-}" = 1 ]; then echo "→ Chưa bật tự chạy (KHONG_MO=1). Bật: launchctl bootstrap gui/$(id -u) \"$PL\""
+else launchctl bootstrap "gui/$(id -u)" "$PL" && echo "✅ Đã bật tự chạy lại khi bị tắt ($PL)"; fi
