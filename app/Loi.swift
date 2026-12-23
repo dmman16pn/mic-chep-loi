@@ -83,6 +83,16 @@ enum Loi {
         return (t, thay)
     }
 
+    // ---------- dấu chấm cuối câu (Sếp 23/12/2026: không muốn dấu chấm ở cuối) ----------
+    static var boChamCuoi: Bool { cauHinh()["bo_cham_cuoi"] as? Bool ?? true }
+    static func datBoChamCuoi(_ b: Bool) { var c = cauHinh(); c["bo_cham_cuoi"] = b; ghiJson(fCauHinh, c) }
+    /// Bỏ dấu chấm ở CUỐI (cả "..." và "。"); giữ "?", "!" và dấu chấm giữa các câu.
+    static func boCham(_ t: String) -> String {
+        var s = t.trimmingCharacters(in: .whitespacesAndNewlines)
+        while let c = s.last, c == "." || c == "。" || c == "…" { s.removeLast(); s = s.trimmingCharacters(in: .whitespaces) }
+        return s
+    }
+
     // ---------- phiên ChatGPT ----------
     static func token() -> (String, String?)? {
         guard let d = try? Data(contentsOf: URL(fileURLWithPath: fAuth)),
@@ -373,7 +383,8 @@ enum Loi {
         }
         let goc = kq ?? ""
         var ds = docSo()
-        let (text, thay) = apBai(goc, ds)
+        var (text, thay) = apBai(goc, ds)
+        if boChamCuoi { let b = boCham(text); if b != text { l["bo_cham"] = true; text = b } }
         if !thay.isEmpty { for i in ds.indices where thay.contains(ds[i].id) { ds[i].dem += 1 }; ghiSo(ds, saoLuu: false) }
         l.merge(["ok": !text.isEmpty, "duong": duong, "ms": Int(Date().timeIntervalSince(t0) * 1000), "goc": goc, "text": text, "thay": thay,
                  "bai_bat": ds.filter { $0.bat }.count]) { $1 }

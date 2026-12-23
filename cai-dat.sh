@@ -27,8 +27,8 @@ cat > "$B/Contents/Info.plist" <<PL
 <key>CFBundleExecutable</key><string>MicChepLoi</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>2.1</string>
-<key>CFBundleVersion</key><string>3</string>
+<key>CFBundleShortVersionString</key><string>2.2</string>
+<key>CFBundleVersion</key><string>4</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>LSUIElement</key><true/>
 <key>NSMicrophoneUsageDescription</key><string>Ghi giọng nói của bạn để chép thành chữ và điền vào chỗ con trỏ.</string>

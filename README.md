@@ -59,6 +59,7 @@ Icon micro xanh nằm góc phải màn hình và ở khay hệ thống (cạnh �
 - Icon micro nổi kéo đi đâu cũng được; tắt được ở menu *Hiện icon nổi*.
 - Chữ được dán bằng ⌘V rồi trả lại clipboard cũ của bạn.
 - Nhãn dưới icon sau mỗi lượt cho biết bộ máy nào đã chép (vd `0,6s · Claude`).
+- Mặc định **bỏ dấu chấm ở cuối** chữ dán vào (giữ `?`, `!` và dấu chấm giữa các câu). Tắt/bật ở menu › *Bỏ dấu chấm cuối câu* (`cau-hinh.json` `bo_cham_cuoi`).
 
 Gõ chữ hoa bằng Shift (Shift + chữ), giữ Shift lâu, hay tổ hợp ⌘/Ctrl + Shift đều **không** bật micro.
 
@@ -90,7 +91,7 @@ B="$HOME/Applications/Mic Chep Loi.app/Contents/MacOS/MicChepLoi"
 "$B" --may chatgpt           # đổi bộ máy mặc định
 "$B" --day "Kiều My → Tiểu Mỹ"
 "$B" --so                    # liệt kê sổ · --so tat 3 · --so bat 3 · --so xoa 3
-bash tests/chay-test.sh      # test lõi 18 phép (máy chủ giả Claude WebSocket + ChatGPT, không gọi mạng thật)
+bash tests/chay-test.sh      # test lõi 19 phép (máy chủ giả Claude WebSocket + ChatGPT, không gọi mạng thật)
 bash tests/thu-that.sh       # thử THẬT 16 lượt tiếng Việt cho cả 2 micro: tỉ lệ sai từ + thời gian
 ```
 

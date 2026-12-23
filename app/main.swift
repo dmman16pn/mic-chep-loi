@@ -425,6 +425,7 @@ final class App: NSObject, NSApplicationDelegate {
         m.addItem(.separator())
         muc(tap == nil ? "⚠️ Phím Shift chưa chạy — cần quyền Trợ năng" : "Shift ×2 để nói, Shift ×1 để dừng", #selector(doiSS), on: ud.bool(forKey: "phimShift") && tap != nil)
         muc("Phím tắt khác: ⌃⌥Space", nil)
+        muc("Bỏ dấu chấm cuối câu", #selector(doiCham), on: Loi.boChamCuoi)
         muc("Hiện icon nổi", #selector(doiIcon), on: ud.bool(forKey: "hienIcon"))
         muc(FileManager.default.fileExists(atPath: NSHomeDirectory() + "/Library/LaunchAgents/\(NHAN_LAUNCHD).plist") ? "Tự chạy lại khi bị tắt: đang bật" : "⚠️ Tự chạy lại: chưa cài (chạy lại cai-dat.sh)", nil)
         muc(Loi.coMay(.claude) ? "Đổi token Claude…" : "⚠️ Thêm token Claude…", #selector(nhapTokenClaude))
@@ -441,6 +442,7 @@ final class App: NSObject, NSApplicationDelegate {
     @objc func doiIcon() { let h = !ud.bool(forKey: "hienIcon"); ud.set(h, forKey: "hienIcon"); h ? icon.orderFrontRegardless() : icon.orderOut(nil) }
     @objc func chepLai() { if let t = luotCuoi?["text"] as? String { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(t, forType: .string); baoXong("Đã chép", loi: false) } }
     @objc func batGhiMenu() { batGhi() }
+    @objc func doiCham() { Loi.datBoChamCuoi(!Loi.boChamCuoi); baoXong(Loi.boChamCuoi ? "Bỏ chấm cuối: bật" : "Giữ chấm cuối", loi: false) }
     @objc func chonMay(_ i: NSMenuItem) {
         guard let r = i.representedObject as? String, let may = Loi.May(rawValue: r) else { return }
         Loi.datMay(may)

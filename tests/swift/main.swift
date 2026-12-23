@@ -8,6 +8,7 @@ Loi.baoFn = { baoDaGui.append($0) }
 let env = ProcessInfo.processInfo.environment
 let wav = URL(fileURLWithPath: env["MIC_DU_LIEU"]! + "/a.wav")
 try! Data(count: 44 + 32000).write(to: wav)
+Loi.datBoChamCuoi(false)   // các phép cũ kiểm chữ nguyên bản; phép "bỏ dấu chấm cuối" ở dưới kiểm khi bật
 
 ok("tách bài sai → đúng / thành / sai dạng / chỉ đổi hoa thường") {
     try kiem(Loi.tachBai("Kiều My → Tiểu Mỹ")! == ("Kiều My", "Tiểu Mỹ"))
@@ -72,14 +73,15 @@ ok("token Claude: biến môi trường › tệp claude-token › tệp env c�
     unsetenv("MIC_CLAUDE_TOKEN"); unsetenv("CLAUDE_CODE_OAUTH_TOKEN")
     try kiem(Loi.claudeToken() == nil)
     let f = env["MIC_DU_LIEU"]! + "/x.env"; try "A=1\nCLAUDE_CODE_OAUTH_TOKEN=\"tk-env\"\n".write(toFile: f, atomically: true, encoding: .utf8)
-    Loi.ghiJson(Loi.fCauHinh, ["claude_env_file": f]); try kiem(Loi.claudeToken() == "tk-env")
+    Loi.ghiJson(Loi.fCauHinh, ["claude_env_file": f, "bo_cham_cuoi": false]); try kiem(Loi.claudeToken() == "tk-env")
     Loi.luuClaudeToken(" tk-tep \n"); try kiem(Loi.claudeToken() == "tk-tep")
     try kiem(((try FileManager.default.attributesOfItem(atPath: Loi.fClaudeToken.path))[.posixPermissions] as? Int) == 0o600)
     setenv("MIC_CLAUDE_TOKEN", "ctk", 1); try kiem(Loi.claudeToken() == "ctk")
     try? FileManager.default.removeItem(at: Loi.fClaudeToken)
 }
 ok("chọn bộ máy: lưu ở cau-hinh.json, mặc định Claude") {
-    unsetenv("MIC_BO_MAY"); Loi.ghiJson(Loi.fCauHinh, [:]); try kiem(Loi.mayChon == .claude)
+    unsetenv("MIC_BO_MAY"); Loi.ghiJson(Loi.fCauHinh, [:]); try kiem(Loi.mayChon == .claude && Loi.boChamCuoi)   // mặc định: Claude, bỏ chấm cuối
+    Loi.datBoChamCuoi(false)
     Loi.datMay(.chatgpt); try kiem(Loi.mayChon == .chatgpt); Loi.datMay(.claude); try kiem(Loi.mayChon == .claude)
 }
 ok("micro Claude: ghép 2 câu, áp bài, ghi nhật ký đường claude") {
@@ -115,4 +117,12 @@ ok("trạng thái vòng: số lượt / TB / hỏng của từng bộ máy") {
     try kiem((m["claude"]?["luot"] ?? 0) >= 3 && (m["claude"]?["hong"] ?? 0) >= 2, "\(m)")
     try kiem((m["chatgpt"]?["luot"] ?? 0) >= 2 && t["may_chon"] as? String == "claude", "\(t)")
 }
-print("XANH \(n) phép (cả Shift + micro Claude)")
+ok("bỏ dấu chấm cuối: mặc định bật, giữ ?/! và chấm giữa câu, tắt được") {
+    try kiem(Loi.boCham("Cảm ơn em. ") == "Cảm ơn em"); try kiem(Loi.boCham("A. B...") == "A. B")
+    try kiem(Loi.boCham("Được chưa?") == "Được chưa?"); try kiem(Loi.boCham("Ồ!") == "Ồ!"); try kiem(Loi.boCham("3.5") == "3.5")
+    setenv("MIC_TRANSCRIBE_URL", env["MIC_TRANSCRIBE_URL"]!, 1); Loi.datMay(.chatgpt); Loi.datBoChamCuoi(true)
+    let l = Loi.chep(wavMac); try kiem(l["text"] as? String == "Tiểu Mỹ ơi, gọi shin su" && l["bo_cham"] as? Bool == true, "\(l)")
+    try kiem((l["goc"] as? String ?? "").hasSuffix("."))   // nhật ký vẫn giữ chữ gốc để đo
+    Loi.datBoChamCuoi(false); try kiem(Loi.chep(wavMac)["text"] as? String == "Tiểu Mỹ ơi, gọi shin su."); Loi.datBoChamCuoi(true); Loi.datMay(.claude)
+}
+print("XANH \(n) phép (cả Shift + micro Claude + bỏ chấm cuối)")
