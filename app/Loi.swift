@@ -358,11 +358,12 @@ enum Loi {
 
     // ---------- 1 lượt ----------
     /// 1 lượt: bộ máy đã chọn trước, hỏng thì bộ máy kia, hỏng nữa thì whisper tại máy.
-    static func chep(_ wav: URL, app: String = "", ketNoi: ClaudeKetNoi? = nil) -> [String: Any] {
+    static func chep(_ wav: URL, app: String = "", phim: String = "", ketNoi: ClaudeKetNoi? = nil) -> [String: Any] {
         chuanBi()
         let t0 = Date(), kich = (try? FileManager.default.attributesOfItem(atPath: wav.path)[.size] as? Int) ?? 0
         let chon = mayChon
         var l: [String: Any] = ["id": UUID().uuidString.lowercased(), "t": iso(), "app": app, "kb": kich / 1024, "giay": max(0, kich - 44) / 32000, "may_chon": chon.rawValue]
+        if !phim.isEmpty { l["phim"] = phim }   // phím đã bật lượt nói này
         var kq: String?, duong = "whisper", loiDs: [String] = []
         for m in [chon, chon.khac] {
             do {
@@ -415,6 +416,7 @@ enum Loi {
             may[d == "nhanh" ? "chatgpt" : d] = ["luot": ok.count, "hong": hong, "ms_tb": ok.isEmpty ? 0 : ok.reduce(0) { $0 + ($1["ms"] as? Int ?? 0) } / ok.count]
         }
         r["may"] = may; r["may_chon"] = mayChon.rawValue
+        let p = phimNoi, so = soPhim(p); r["phim"] = ["ten": p.ten, "luot": so.luot, "nham": so.nham]
         return r
     }
 }

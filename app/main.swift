@@ -1,6 +1,7 @@
-// Mic Chép Lời 2.1 — nói thành chữ, dán vào đúng chỗ con trỏ.
-// Bắt đầu: bấm Shift 2 lần (hoặc ⌃⌥Space) -> ô micro hiện cạnh con trỏ. Bấm icon = menu chọn bộ máy (Claude / ChatGPT).
+// Mic Chép Lời 2.3 — nói thành chữ, dán vào đúng chỗ con trỏ.
+// Bắt đầu: bấm Shift 2 lần (hoặc ⌃⌥Space) -> ô micro hiện cạnh con trỏ. Bấm icon = menu chọn bộ máy (Claude / ChatGPT) và đổi phím để nói.
 // Dừng: bấm Shift 1 lần (hoặc bấm icon / ⌃⌥Space). Esc = huỷ. Chép lời ~1s qua micro Claude hoặc ChatGPT rồi tự dán.
+// Shift là phím mặc định; người dùng đổi được sang phím khác (Phim.swift: luật + bộ nhận phím, ChonPhim.swift: cửa sổ chọn).
 import AppKit
 import AVFoundation
 import Carbon.HIToolbox
@@ -89,6 +90,7 @@ final class PillView: NSView {
 // ---------- cửa sổ hướng dẫn lần đầu ----------
 final class HuongDan: NSObject {
     var w: NSWindow!, dong: [(NSTextField, NSButton)] = [], hen: Timer?
+    let tieu = NSTextField(wrappingLabelWithString: "")
     weak var app: App?
     func hien() {
         if w == nil {
@@ -96,10 +98,9 @@ final class HuongDan: NSObject {
             w.title = "Mic Chép Lời — cài đặt lần đầu"; w.isReleasedWhenClosed = false
             let st = NSStackView(); st.orientation = .vertical; st.alignment = .leading; st.spacing = 14
             st.edgeInsets = NSEdgeInsets(top: 20, left: 22, bottom: 20, right: 22)
-            let tieu = NSTextField(wrappingLabelWithString: "Nói thành chữ ở bất kỳ ô nhập nào: bấm phím Shift 2 lần để bắt đầu nói, bấm Shift 1 lần để dừng — chữ tự điền vào chỗ con trỏ.\nCần 3 bước dưới đây (làm 1 lần):")
-            tieu.font = .systemFont(ofSize: 13); st.addArrangedSubview(tieu)
+            tieu.font = .systemFont(ofSize: 13); st.addArrangedSubview(tieu); tieu.widthAnchor.constraint(equalToConstant: 476).isActive = true
             for (i, (ten, nut)) in [("1. Tài khoản Claude hoặc ChatGPT", "Đăng nhập"), ("2. Cho phép dùng Micro", "Cho phép"),
-                                    ("3. Cho phép Trợ năng (để nghe phím Shift và tự dán chữ)", "Mở Cài đặt")].enumerated() {
+                                    ("3. Cho phép Trợ năng (để nghe phím và dán chữ)", "Mở Cài đặt")].enumerated() {
                 let hang = NSStackView(); hang.orientation = .horizontal; hang.spacing = 10
                 let nhan = NSTextField(labelWithString: ten); nhan.font = .systemFont(ofSize: 13, weight: .medium)
                 nhan.widthAnchor.constraint(equalToConstant: 360).isActive = true
@@ -115,7 +116,9 @@ final class HuongDan: NSObject {
     }
     func capNhat() {
         let ok = [Loi.daDangNhap || Loi.coMay(.claude), AVCaptureDevice.authorizationStatus(for: .audio) == .authorized, AXIsProcessTrusted()]
-        let goc = [Loi.coMay(.claude) ? "1. Micro Claude đã có token" + (Loi.daDangNhap ? " · ChatGPT đã đăng nhập" : "") : "1. Đăng nhập tài khoản ChatGPT (hoặc thêm token Claude ở menu)", "2. Cho phép dùng Micro", "3. Cho phép Trợ năng (để nghe phím Shift và tự dán chữ)"]
+        let p = app?.phim ?? .macDinh
+        tieu.stringValue = "Nói thành chữ ở bất kỳ ô nhập nào: \(p.cachNoi) để bắt đầu nói, bấm \(p.tenNgan) \(p.don == nil ? "lần nữa" : "1 lần") để dừng — chữ tự điền vào chỗ con trỏ. Muốn đổi phím: bấm icon micro › Phím để nói.\nCần 3 bước dưới đây (làm 1 lần):"
+        let goc = [Loi.coMay(.claude) ? "1. Micro Claude đã có token" + (Loi.daDangNhap ? " · ChatGPT đã đăng nhập" : "") : "1. Đăng nhập tài khoản ChatGPT (hoặc thêm token Claude ở menu)", "2. Cho phép dùng Micro", "3. Cho phép Trợ năng (để nghe phím và dán chữ)"]
         for (i, (n, b)) in dong.enumerated() { n.stringValue = (ok[i] ? "✅ " : "⬜️ ") + goc[i]; b.isEnabled = !ok[i] || i == 0
             if i == 0 { b.title = Loi.daDangNhap ? "ChatGPT lại" : (app?.dangDangNhap == true ? "Đang chờ…" : "Đăng nhập ChatGPT") } }
         app?.thuBatPhim()
@@ -139,7 +142,10 @@ final class App: NSObject, NSApplicationDelegate {
     var icon: Panel!, view: MicView!, pill: Panel!, pillV: PillView!, menuBar: NSStatusItem!
     var rec: AVAudioRecorder?, fileGhi: URL?, batDau = Date(), nhipT: Timer?, hen: Timer?
     var luotCuoi: [String: Any]?
-    var tap: CFMachPort?, boShift = BoShift(), nuotLen: [Int64: Int] = [:], lanShiftCuoi: String?, henPhim: Timer?
+    var tap: CFMachPort?, boPhim = BoPhim(), lanPhimCuoi: String?, henPhim: Timer?
+    var phimBat: Phim?   // phím đã bật lượt nói đang ghi (nil = bật từ menu)
+    let chonPhim = ChonPhim()
+    var phim: Phim { boPhim.phim }
     var phienLogin: Loi.CodexPhien?, dangDangNhap = false
     var claudeKN: Loi.ClaudeKetNoi?, henTamTat: Timer?
     let huongDan = HuongDan()
@@ -154,7 +160,7 @@ final class App: NSObject, NSApplicationDelegate {
         icon = Panel.tao(NSRect(origin: o, size: NSSize(width: w, height: h)))
         view = MicView(frame: NSRect(x: 0, y: 0, width: w, height: h))
         view.bam = { [weak self] e in self?.bamIcon(e) }; view.menuFn = { [weak self] in self?.taoMenu() ?? NSMenu() }
-        view.toolTip = "Shift ×2 để nói · Shift ×1 để dừng & điền chữ · bấm icon để chọn bộ máy Claude/ChatGPT"
+        apPhim(Loi.phimNoi); chonPhim.xong = { [weak self] p in self?.datPhim(p) }
         icon.contentView = view
         if !NSScreen.screens.contains(where: { $0.frame.intersects(icon.frame) }) { icon.setFrameOrigin(NSPoint(x: man.maxX - w - 24, y: man.minY + 120)) }
         if ud.bool(forKey: "hienIcon") { icon.orderFrontRegardless() }
@@ -167,12 +173,17 @@ final class App: NSObject, NSApplicationDelegate {
         menuBar.button?.target = self; menuBar.button?.action = #selector(moMenuBar)
 
         dangKyPhimTat(); huongDan.app = self; thuBatPhim()
-        henPhim = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in self?.thuBatPhim() }   // vừa cấp quyền là chạy, không cần mở lại app
+        henPhim = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
+            self?.thuBatPhim()   // vừa cấp quyền là chạy, không cần mở lại app
+            let p = Loi.phimNoi; if let s = self, p != s.phim { s.apPhim(p) }   // cau-hinh.json vừa được sửa từ ngoài
+        }
         // Mở app lần nữa (Finder/Spotlight) khi đang chạy = bật lại ngay nếu đang tạm tắt.
         DistributedNotificationCenter.default().addObserver(forName: Notification.Name(TIN_MO), object: nil, queue: .main) { [weak self] _ in self?.moLai() }
         if ud.double(forKey: "tamTatDen") > Date().timeIntervalSince1970 { apTamTat(); return }
         if !(Loi.daDangNhap || Loi.coMay(.claude)) || AVCaptureDevice.authorizationStatus(for: .audio) != .authorized || !AXIsProcessTrusted() { huongDan.hien() }
     }
+    /// Mở app từ Finder/Spotlight khi đang chạy: macOS không chạy bản thứ 2 (nên không có TIN_MO) mà gọi vào đây.
+    func applicationShouldHandleReopen(_ s: NSApplication, hasVisibleWindows: Bool) -> Bool { moLai(); return false }
     var dangTamTat: Bool { ud.double(forKey: "tamTatDen") > Date().timeIntervalSince1970 }
     /// Bấm icon: đang nghe thì dừng & điền; còn lại mở menu (chọn bộ máy, dạy từ, …).
     func bamIcon(_ e: NSEvent) {
@@ -197,13 +208,29 @@ final class App: NSObject, NSApplicationDelegate {
     func dangKyPhimTat() {
         var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
         InstallEventHandler(GetApplicationEventTarget(), { _, _, u in
-            let me = Unmanaged<App>.fromOpaque(u!).takeUnretainedValue(); DispatchQueue.main.async { if !me.dangTamTat { me.batTat() } }; return noErr
+            let me = Unmanaged<App>.fromOpaque(u!).takeUnretainedValue(); DispatchQueue.main.async { if !me.dangTamTat && !me.chonPhim.dangNghe { me.batTat(.PHU) } }; return noErr
         }, 1, &spec, Unmanaged.passUnretained(self).toOpaque(), nil)
         var ref: EventHotKeyRef?
         RegisterEventHotKey(UInt32(kVK_Space), UInt32(controlKey | optionKey), EventHotKeyID(signature: 0x4D49_4343, id: 1), GetApplicationEventTarget(), 0, &ref)
     }
 
-    // ----- Shift ×2 = nói, Shift ×1 = dừng & điền (cần quyền Trợ năng). Shift không gõ ra chữ nên không làm bẩn ô chat. -----
+    // ----- phím để nói: mặc định Shift ×2 = nói, Shift ×1 = dừng & điền (cần quyền Trợ năng) -----
+    func apPhim(_ p: Phim) {
+        boPhim = BoPhim(phim: p, bat: ud.bool(forKey: "phimShift"))   // "phimShift" = bật/tắt phím, giữ tên cũ để không mất lựa chọn của người dùng
+        view.toolTip = "\(p.ten): \(p.cachBam.lowercased()) · bấm icon để chọn bộ máy Claude/ChatGPT và đổi phím"
+        ghiChanDoan()
+    }
+    func datPhim(_ p: Phim) {
+        Loi.datPhimNoi(p); ud.set(true, forKey: "phimShift"); apPhim(p)
+        if tt != .ghi && tt != .chep { baoXong("Phím: \(p.tenNgan)", loi: false) }
+    }
+    /// Ghi kết quả lượt vừa bật bằng phím (nhầm = bật rồi huỷ ngay, hoặc không có tiếng nói). Trả câu nhắc khi phím này hay bị bật nhầm.
+    func doPhim(nham: Bool) -> String? {
+        guard let p = phimBat else { return nil }
+        phimBat = nil; return Loi.demPhim(p, nham: nham) ? "\(p.tenNgan) hay bật nhầm, bấm icon để đổi" : nil
+    }
+    func nhacDoiPhim(_ s: String) { baoXong(s, loi: true); view.nhan = "đổi phím?" }   // câu dài nằm ở ô cạnh con trỏ, nhãn dưới icon chỉ đủ chỗ vài chữ
+    var cachDung: String { (boPhim.bat && tap != nil ? phim.tenNgan : "bấm icon") + " để dừng" }   // chữ trong ô micro
     func thuBatPhim() {
         defer { ghiChanDoan() }
         guard tap == nil, AXIsProcessTrusted() else { return }
@@ -219,39 +246,38 @@ final class App: NSObject, NSApplicationDelegate {
     /// Bằng chứng cho người hỗ trợ: app đang có quyền gì, đã nghe được phím chưa.
     var chanDoanCu = ""
     func ghiChanDoan() {
-        let khoa = "\(AXIsProcessTrusted())\(tap != nil)\(ud.bool(forKey: "phimShift"))\(AVCaptureDevice.authorizationStatus(for: .audio).rawValue)\(Loi.daDangNhap)\(lanShiftCuoi ?? "")"
+        let khoa = "\(AXIsProcessTrusted())\(tap != nil)\(boPhim.bat)\(phim.ten)\(AVCaptureDevice.authorizationStatus(for: .audio).rawValue)\(Loi.daDangNhap)\(lanPhimCuoi ?? "")"
         guard khoa != chanDoanCu else { return }   // chỉ ghi khi có thay đổi
         chanDoanCu = khoa
         Loi.ghiJson(Loi.thuMuc.appendingPathComponent("chan-doan-app.json"), [
-            "t": Loi.iso(), "tro_nang": AXIsProcessTrusted(), "nghe_phim": tap != nil, "phim_shift": ud.bool(forKey: "phimShift"),
+            "t": Loi.iso(), "tro_nang": AXIsProcessTrusted(), "nghe_phim": tap != nil, "phim": phim.ten, "phim_bat": boPhim.bat,
             "micro": AVCaptureDevice.authorizationStatus(for: .audio) == .authorized, "dang_nhap": Loi.daDangNhap,
-            "shift_nhan_lan_cuoi": lanShiftCuoi ?? ""])
+            "phim_nhan_lan_cuoi": lanPhimCuoi ?? ""])
     }
     func gui(_ e: CGEvent) { e.setIntegerValueField(.eventSourceUserData, value: DAU_APP); e.post(tap: .cgSessionEventTap) }
     func xuLyPhim(_ type: CGEventType, _ ev: CGEvent) -> Unmanaged<CGEvent>? {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput { if let t = tap { CGEvent.tapEnable(tap: t, enable: true) }; return Unmanaged.passUnretained(ev) }
         if ev.getIntegerValueField(.eventSourceUserData) == DAU_APP || dangTamTat { return Unmanaged.passUnretained(ev) }
-        let ma = ev.getIntegerValueField(.keyboardEventKeycode), t = ProcessInfo.processInfo.systemUptime
-        if type == .flagsChanged {
-            guard ma == Int64(kVK_Shift) || ma == Int64(kVK_RightShift) else { boShift.phimKhac(); return Unmanaged.passUnretained(ev) }
-            let khac = !ev.flags.intersection([.maskCommand, .maskControl, .maskAlternate, .maskSecondaryFn]).isEmpty
-            let kq = boShift.shift(xuong: ev.flags.contains(.maskShift), t: t, phimBoTroKhac: khac)
-            if kq != .khong && ud.bool(forKey: "phimShift") {
-                DispatchQueue.main.async {
-                    self.lanShiftCuoi = Loi.iso(); self.ghiChanDoan()
-                    if self.tt == .ghi { self.dungGhi() }                                  // Shift 1 lần khi đang nghe = dừng & điền
-                    else if kq == .cham2 && self.tt != .chep { self.batGhi() }             // Shift 2 lần = bắt đầu nói
-                }
-            }
-            return Unmanaged.passUnretained(ev)
+        if chonPhim.dangNghe { return chonPhim.nhan(type, ev) ? nil : Unmanaged.passUnretained(ev) }   // đang mở cửa sổ chọn phím
+        let ma = ev.getIntegerValueField(.keyboardEventKeycode)
+        var viec = BoPhim.Viec.khong, nuot = false
+        switch type {
+        case .flagsChanged: viec = boPhim.doiCo(ma, ev.flags, t: ProcessInfo.processInfo.systemUptime, chuot: soLanBamChuot())
+        case .keyUp: nuot = boPhim.len(ma)
+        default: (viec, nuot) = boPhim.xuong(ma, ev.flags, lap: ev.getIntegerValueField(.keyboardEventAutorepeat) != 0, dangGhi: tt == .ghi)
         }
-        if type == .keyUp {
-            if let n = nuotLen[ma], n > 0 { nuotLen[ma] = n - 1; return nil }
-            return Unmanaged.passUnretained(ev)
-        }
-        boShift.phimKhac()
-        if tt == .ghi && ma == Int64(kVK_Escape) { nuotLen[ma, default: 0] += 1; DispatchQueue.main.async { self.huyGhi() }; return nil }   // Esc = huỷ
-        return Unmanaged.passUnretained(ev)
+        if viec != .khong { DispatchQueue.main.async { self.lam(viec) } }
+        return nuot ? nil : Unmanaged.passUnretained(ev)
+    }
+    func soLanBamChuot() -> UInt32 {
+        [CGEventType.leftMouseDown, .rightMouseDown, .otherMouseDown].reduce(0) { $0 &+ CGEventSource.counterForEventType(.combinedSessionState, eventType: $1) }
+    }
+    func lam(_ viec: BoPhim.Viec) {
+        if viec == .huy { huyGhi(); return }                                   // Esc
+        lanPhimCuoi = Loi.iso(); ghiChanDoan()
+        if viec == .bam { batTat(phim) }                                       // phím F / tổ hợp: 1 lần = nói, 1 lần nữa = dừng & điền
+        else if tt == .ghi { dungGhi() }                                       // Shift 1 lần khi đang nghe = dừng & điền
+        else if viec == .cham2 && tt != .chep { batGhi(phim) }                 // Shift 2 lần = bắt đầu nói
     }
 
     // ----- vị trí con trỏ chữ (Trợ năng); không có thì cạnh chuột -----
@@ -291,12 +317,12 @@ final class App: NSObject, NSApplicationDelegate {
     }
 
     // ----- ghi âm -----
-    func batTat() { switch tt { case .ghi: dungGhi(); case .chep: NSSound.beep(); default: batGhi() } }
-    func batGhi() {
+    func batTat(_ bang: Phim) { switch tt { case .ghi: dungGhi(); case .chep: NSSound.beep(); default: batGhi(bang) } }
+    func batGhi(_ bang: Phim? = nil) {   // bang: phím đã bấm; nil = bật từ menu
         guard Loi.daDangNhap || Loi.coMay(.claude) || Loi.timWhisper() != nil else { huongDan.hien(); return }
         guard AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else {
             if AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
-                AVCaptureDevice.requestAccess(for: .audio) { ok in DispatchQueue.main.async { if ok { self.batGhi() } } }
+                AVCaptureDevice.requestAccess(for: .audio) { ok in DispatchQueue.main.async { if ok { self.batGhi(bang) } } }
             } else { huongDan.hien() }
             return
         }
@@ -304,39 +330,42 @@ final class App: NSObject, NSApplicationDelegate {
         let set: [String: Any] = [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 16000, AVNumberOfChannelsKey: 1,
                                   AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false]
         guard let r = try? AVAudioRecorder(url: f, settings: set), r.record() else { baoXong("Không mở được micro", loi: true); return }
-        rec = r; r.isMeteringEnabled = true; fileGhi = f; batDau = Date(); hen?.invalidate(); tt = .ghi
+        rec = r; r.isMeteringEnabled = true; fileGhi = f; batDau = Date(); hen?.invalidate(); tt = .ghi; phimBat = bang
         claudeKN?.dong(); claudeKN = Loi.mayChon == .claude ? Loi.ClaudeKetNoi() : nil   // mở sẵn kết nối Claude trong lúc nói -> dừng là có chữ ngay
-        view.nhan = "0s"; hienPill("Đang nghe… bấm Shift để dừng")
+        view.nhan = "0s"; hienPill("Đang nghe… " + cachDung)
         nhipT?.invalidate()
         nhipT = Timer.scheduledTimer(withTimeInterval: 0.08, repeats: true) { [weak self] _ in
             guard let s = self, let r = s.rec else { return }
             r.updateMeters(); let m = CGFloat(max(0, min(1, (r.averagePower(forChannel: 0) + 50) / 50)))
             s.view.nhip = m; s.pillV.nhip = m; s.pillV.needsDisplay = true
             let g = Int(Date().timeIntervalSince(s.batDau)); s.view.nhan = "\(g)s · bấm để dừng"
-            s.pillV.chu = String(format: "%d:%02d · Shift để dừng", g / 60, g % 60)
+            s.pillV.chu = String(format: "%d:%02d · ", g / 60, g % 60) + s.cachDung
             if g >= 300 { s.dungGhi() }   // tối đa 5 phút
         }
     }
     @objc func huyGhi() {
         nhipT?.invalidate(); rec?.stop(); rec = nil; claudeKN?.dong(); claudeKN = nil
         if let f = fileGhi { try? FileManager.default.removeItem(at: f) }
+        let nhac = doPhim(nham: Date().timeIntervalSince(batDau) <= 2)   // nói lâu hơn rồi mới huỷ là đổi ý, không phải bật nhầm
         tt = .nghi; view.nhan = ""; pill.orderOut(nil)
+        if let n = nhac { nhacDoiPhim(n) }
     }
     func dungGhi() {
         nhipT?.invalidate(); rec?.stop(); rec = nil
         guard let f = fileGhi else { return }
         if Date().timeIntervalSince(batDau) < 0.6 { huyGhi(); return }
         tt = .chep; view.nhan = "đang chép…"; hienPill("Đang chép lời…")
-        let appDich = NSWorkspace.shared.frontmostApplication, kn = claudeKN; claudeKN = nil
+        let appDich = NSWorkspace.shared.frontmostApplication, kn = claudeKN, bang = phimBat?.ten ?? "menu"; claudeKN = nil
         DispatchQueue.global().async {
-            let j = Loi.chep(f, app: appDich?.localizedName ?? "", ketNoi: kn)
+            let j = Loi.chep(f, app: appDich?.localizedName ?? "", phim: bang, ketNoi: kn)
             try? FileManager.default.removeItem(at: f)
             DispatchQueue.main.async {
                 guard j["ok"] as? Bool == true, let text = j["text"] as? String, !text.isEmpty else {
-                    let loi = (j["loi"] as? String) ?? "Không nghe rõ"; self.view.toolTip = loi
-                    self.baoXong(loi.count > 30 ? "Lỗi chép lời — xem menu Trạng thái" : loi, loi: true); return
+                    let loi = (j["loi"] as? String) ?? "Không nghe rõ", nhac = self.doPhim(nham: loi == "Không nghe rõ"); self.view.toolTip = loi
+                    if let n = nhac { self.nhacDoiPhim(n) } else { self.baoXong(loi.count > 30 ? "Lỗi chép lời — xem menu Trạng thái" : loi, loi: true) }
+                    return
                 }
-                self.luotCuoi = j
+                self.luotCuoi = j; _ = self.doPhim(nham: false)
                 let ms = Double(j["ms"] as? Int ?? 0), thay = (j["thay"] as? [Any])?.count ?? 0
                 let daDan = self.dan(text, vao: appDich)
                 let may = ["claude": " · Claude", "nhanh": " · ChatGPT", "whisper": " · whisper"][j["duong"] as? String ?? ""] ?? ""
@@ -383,7 +412,7 @@ final class App: NSObject, NSApplicationDelegate {
             let ok = (e["params"] as? [String: Any])?["success"] as? Bool == true
             DispatchQueue.main.async {
                 self?.dangDangNhap = false; self?.phienLogin?.dong(); self?.phienLogin = nil
-                self?.thongBao(ok ? "Đã đăng nhập ChatGPT ✅" : "Đăng nhập chưa xong", ok ? "Giờ bấm Shift 2 lần ở ô nhập bất kỳ để nói." : ((e["params"] as? [String: Any])?["error"] as? String ?? "Thử lại."))
+                self?.thongBao(ok ? "Đã đăng nhập ChatGPT ✅" : "Đăng nhập chưa xong", ok ? "Giờ \(self?.phim.cachNoi ?? "") ở ô nhập bất kỳ để nói." : ((e["params"] as? [String: Any])?["error"] as? String ?? "Thử lại."))
                 self?.huongDan.capNhat()
             }
         }
@@ -414,7 +443,11 @@ final class App: NSObject, NSApplicationDelegate {
         }
         muc("   Hỏng thì tự dùng \(chon.khac.ten), rồi whisper tại máy", nil)
         m.addItem(.separator())
-        if tt != .ghi { muc("Bắt đầu nói (Shift ×2)", #selector(batGhiMenu)) }
+        if tap == nil { muc("⚠️ Phím để nói chưa chạy — cần quyền Trợ năng", #selector(moHuongDan)) }
+        else if tt != .ghi {   // không gắn việc cho dòng này: có việc thì bấm vào là chạy việc đó, không mở menu con
+            let i = NSMenuItem(title: "Phím để nói: " + (boPhim.bat ? phim.ten : "đang tắt"), action: nil, keyEquivalent: ""); i.submenu = menuPhim(); m.addItem(i)
+        }
+        if tt != .ghi { muc("Bắt đầu nói" + (boPhim.bat && tap != nil ? " (\(phim.cachNoi))" : ""), #selector(batGhiMenu)) }
         if let t = luotCuoi?["text"] as? String {
             muc("Lượt vừa rồi: " + String(t.prefix(40)) + (t.count > 40 ? "…" : ""), nil)
             muc("Chép lại lượt vừa rồi", #selector(chepLai))
@@ -423,7 +456,6 @@ final class App: NSObject, NSApplicationDelegate {
         muc("Sổ bài học…", #selector(soBaiHoc))
         muc("Trạng thái vòng học…", #selector(trangThai))
         m.addItem(.separator())
-        muc(tap == nil ? "⚠️ Phím Shift chưa chạy — cần quyền Trợ năng" : "Shift ×2 để nói, Shift ×1 để dừng", #selector(doiSS), on: ud.bool(forKey: "phimShift") && tap != nil)
         muc("Phím tắt khác: ⌃⌥Space", nil)
         muc("Bỏ dấu chấm cuối câu", #selector(doiCham), on: Loi.boChamCuoi)
         muc("Hiện icon nổi", #selector(doiIcon), on: ud.bool(forKey: "hienIcon"))
@@ -438,7 +470,23 @@ final class App: NSObject, NSApplicationDelegate {
     }
     @objc func moDangNhap() { dangNhap() }
     @objc func moHuongDan() { huongDan.hien() }
-    @objc func doiSS() { if tap == nil { huongDan.hien() } else { ud.set(!ud.bool(forKey: "phimShift"), forKey: "phimShift"); ghiChanDoan() } }
+    /// Menu con "Phím để nói": chọn nhanh, bấm phím tuỳ ý, hoặc tắt phím.
+    func menuPhim() -> NSMenu {
+        let m = NSMenu(), may = Phim.macOSDangDung()
+        func muc(_ t: String, _ s: Selector, on: Bool = false, _ p: Phim? = nil) {
+            let i = NSMenuItem(title: t, action: s, keyEquivalent: ""); i.target = self; i.state = on ? .on : .off; i.representedObject = p; m.addItem(i)
+        }
+        for p in Phim.GOI_Y + (Phim.GOI_Y.contains(phim) ? [] : [phim]) where p == phim || p.lyDoTuChoi(heThong: may.heThong, haiLan: may.haiLan) == nil {
+            muc("\(p.ten):  \(p.cachBam.lowercased())", #selector(chonPhimNhanh(_:)), on: boPhim.bat && p == phim, p)
+        }
+        m.addItem(.separator())
+        muc("Phím khác…", #selector(moChonPhim))
+        muc("Tắt phím, chỉ bấm icon", #selector(tatPhim), on: !boPhim.bat)
+        return m
+    }
+    @objc func chonPhimNhanh(_ i: NSMenuItem) { if let p = i.representedObject as? Phim { datPhim(p) } }
+    @objc func moChonPhim() { chonPhim.hien(phim) }
+    @objc func tatPhim() { ud.set(false, forKey: "phimShift"); apPhim(phim); baoXong("Đã tắt phím", loi: false) }
     @objc func doiIcon() { let h = !ud.bool(forKey: "hienIcon"); ud.set(h, forKey: "hienIcon"); h ? icon.orderFrontRegardless() : icon.orderOut(nil) }
     @objc func chepLai() { if let t = luotCuoi?["text"] as? String { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(t, forType: .string); baoXong("Đã chép", loi: false) } }
     @objc func batGhiMenu() { batGhi() }
@@ -481,6 +529,7 @@ final class App: NSObject, NSApplicationDelegate {
             "  • \(["claude": "Claude", "chatgpt": "ChatGPT", "whisper": "whisper"][k] ?? k): \(v["luot"] ?? 0) lượt, TB \(String(format: "%.1f", Double(v["ms_tb"] ?? 0) / 1000))s, hỏng \(v["hong"] ?? 0)" }.joined(separator: "\n")
         thongBao("Mic Chép Lời — vòng phản hồi",
                  "Bộ máy đang chọn: \(Loi.mayChon.ten)\nTổng lượt: \(j["tong_luot"] ?? 0)\nThời gian trung bình: \(ms)\nTừng bộ máy (200 lượt gần nhất):\n\(may.isEmpty ? "  —" : may)\n"
+                 + "Phím để nói: \(phim.ten), đã bấm \((j["phim"] as? [String: Any])?["luot"] ?? 0) lần, bật nhầm \((j["phim"] as? [String: Any])?["nham"] ?? 0)\n"
                  + "Bài học đang bật: \(j["bai_bat"] ?? 0)/\(j["bai_tong"] ?? 0)\nHọc lần cuối: \((j["hoc_cuoi"] as? String)?.prefix(16).replacingOccurrences(of: "T", with: " ") ?? "chưa")\n"
                  + "Token Claude: \(Loi.coMay(.claude) ? "có" : "CHƯA") · Đăng nhập ChatGPT: \(Loi.daDangNhap ? "có" : "CHƯA")\nNhật ký: \(Loi.fLuot.path)")
     }

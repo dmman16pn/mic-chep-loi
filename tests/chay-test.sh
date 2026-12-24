@@ -55,7 +55,9 @@ PY
 python3 "$T/srv.py" > "$T/port" & PID=$!
 for i in $(seq 50); do [ -s "$T/port" ] && break; sleep 0.1; done
 P=$(cat "$T/port")
-swiftc -O app/Loi.swift tests/swift/main.swift -o "$T/test" 2>&1 | grep -v warning || true
+swiftc app/Loi.swift app/Phim.swift app/ChonPhim.swift tests/cua-so/main.swift -o "$T/cua-so" 2>&1 | grep -v warning || true
+"$T/cua-so"
+swiftc -O app/Loi.swift app/Phim.swift tests/swift/main.swift -o "$T/test" 2>&1 | grep -v warning || true
 MIC_BO_MAY=chatgpt MIC_CLAUDE_TOKEN="" MIC_CLAUDE_URL="ws://127.0.0.1:$P/ws-ok" MIC_URL_WS_LOI="ws://127.0.0.1:$P/ws-loi" \
 MIC_DU_LIEU="$T" MIC_CODEX_AUTH="$T/auth.json" MIC_CODEX_BIN="$T/codex" MIC_WHISPER_BIN="$T/whisper" \
 MIC_TRANSCRIBE_URL="http://127.0.0.1:$P/ok" MIC_URL_LOI="http://127.0.0.1:$P/loi" "$T/test"

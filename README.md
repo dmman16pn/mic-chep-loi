@@ -2,7 +2,7 @@
 
 Nói thành chữ ở **bất kỳ ô nhập nào** trên **macOS và Windows** (Zalo, Chrome, Word, Messenger, ô chat AI…).
 Bấm **Shift 2 lần** → ô micro hiện ngay cạnh con trỏ → nói → bấm **Shift 1 lần** → khoảng 1 giây sau chữ tự điền vào đúng chỗ con trỏ.
-(Shift không gõ ra ký tự nào nên không làm bẩn ô chat.)
+(Shift không gõ ra ký tự nào nên không làm bẩn ô chat. Trên Mac [đổi được sang phím khác](#đổi-phím-để-nói-macos).)
 
 Chép lời bằng **micro Claude** (cùng cổng nút micro `/voice` của Claude Code dùng) hoặc **micro ChatGPT** (cùng cổng nút micro của ChatGPT/Codex) — **bấm icon micro để chọn**. Bộ máy đã chọn hỏng thì app tự dùng bộ máy kia, rồi whisper tại máy, nên không mất lượt nói.
 
@@ -31,8 +31,8 @@ Lần mở đầu tiên app hiện cửa sổ 3 bước:
 
 1. **Tài khoản AI** — dùng Claude: chạy `claude setup-token` trong Terminal, rồi bấm icon › *Thêm token Claude…* và dán token. Dùng ChatGPT: bấm *Đăng nhập ChatGPT*, trình duyệt mở trang đăng nhập OpenAI, đăng nhập xong là liên kết xong.
 2. **Cho phép Micro.**
-3. **Cho phép Trợ năng** (Cài đặt hệ thống › Quyền riêng tư & Bảo mật › Trợ năng › bật *Mic Chép Lời*) — để app nghe phím Shift và tự dán chữ.
-   Nếu đã có *Mic Chép Lời* trong danh sách mà Shift vẫn không chạy: chọn nó, bấm **−** để xoá, rồi bật lại từ cửa sổ cài đặt của app.
+3. **Cho phép Trợ năng** (Cài đặt hệ thống › Quyền riêng tư & Bảo mật › Trợ năng › bật *Mic Chép Lời*) — để app nghe phím bấm và tự dán chữ.
+   Nếu đã có *Mic Chép Lời* trong danh sách mà bấm phím vẫn không chạy: chọn nó, bấm **−** để xoá, rồi bật lại từ cửa sổ cài đặt của app.
 
 ## Cài trên Windows 10/11 (1 lần)
 
@@ -52,6 +52,7 @@ Icon micro xanh nằm góc phải màn hình và ở khay hệ thống (cạnh �
 | Bắt đầu nói | Bấm **Shift 2 lần** nhanh (trong 0,4 giây) · (Mac: thêm `⌃⌥Space`, hoặc menu › *Bắt đầu nói*) |
 | Dừng & điền chữ | Bấm **Shift 1 lần** · hoặc bấm icon |
 | Chọn micro Claude / ChatGPT | **Bấm icon micro** (Mac) › *Bộ máy chép lời* · biểu tượng 🎤 trên thanh menu cũng mở menu này |
+| Đổi phím để nói | **Bấm icon micro** (Mac) › *Phím để nói* |
 | Huỷ | `Esc` |
 | Tạm tắt | Menu › *Tạm tắt 1 giờ* (mở app lại để bật ngay) |
 | Menu (Windows) | Chuột phải icon micro · icon ở khay hệ thống |
@@ -61,7 +62,21 @@ Icon micro xanh nằm góc phải màn hình và ở khay hệ thống (cạnh �
 - Nhãn dưới icon sau mỗi lượt cho biết bộ máy nào đã chép (vd `0,6s · Claude`).
 - Mặc định **bỏ dấu chấm ở cuối** chữ dán vào (giữ `?`, `!` và dấu chấm giữa các câu). Tắt/bật ở menu › *Bỏ dấu chấm cuối câu* (`cau-hinh.json` `bo_cham_cuoi`).
 
-Gõ chữ hoa bằng Shift (Shift + chữ), giữ Shift lâu, hay tổ hợp ⌘/Ctrl + Shift đều **không** bật micro.
+Gõ chữ hoa bằng Shift (Shift + chữ), giữ Shift lâu, Shift + bấm chuột, hay tổ hợp ⌘/Ctrl + Shift đều **không** bật micro.
+
+### Đổi phím để nói (macOS)
+
+Bấm icon micro › **Phím để nói** › chọn nhanh Shift, Option (Alt), F8, F9, hoặc **Phím khác…** rồi bấm thẳng phím bạn muốn trên bàn phím.
+
+| Loại phím | Cách dùng |
+|---|---|
+| Phím bổ trợ đứng riêng: Shift, Option (Alt), Control (Ctrl), Command (phím Windows), Fn | Bấm **2 lần** để nói, **1 lần** để dừng. Trái hay phải đều được |
+| Phím F1–F20, Print Screen, Menu… | Bấm **1 lần** để nói, bấm lần nữa để dừng |
+| Tổ hợp, vd `Ctrl + Option + M`, `Option + Space` | Bấm **1 lần** để nói, bấm lần nữa để dừng |
+
+- App không nhận phím dùng để gõ chữ, `⌘C`/`⌃C`… (các app đang dùng), `Esc` (huỷ lượt nói) và phím macOS trên máy bạn đang dùng, vd `⌃Space` đổi bộ gõ, `F11`, hoặc `Control` khi *Đọc chính tả* của macOS đang bật kiểu bấm Control 2 lần. Tắt phím đó trong *Cài đặt hệ thống › Bàn phím* thì app nhận.
+- Bàn phím Apple: hàng F mặc định là phím độ sáng, âm lượng… nên phải giữ `fn` khi bấm (hoặc bật *Dùng F1, F2… làm phím chức năng chuẩn*).
+- *Tắt phím, chỉ bấm icon* để tạm thôi dùng phím; chọn lại một phím bất kỳ là bật lại.
 
 ## Tự học từ của bạn (vòng phản hồi)
 
@@ -69,9 +84,10 @@ Gõ chữ hoa bằng Shift (Shift + chữ), giữ Shift lâu, hay tổ hợp ⌘
 - Máy nghe sai tên riêng? Menu › **Dạy từ** › gõ `chữ sai → chữ đúng` (vd `Kiều My → Tiểu Mỹ`). Từ lượt sau máy tự sửa. Bài trùng được gộp, tối đa 300 bài đang bật, luôn giữ bản sao `.bak` trước khi ghi.
 - Menu › **Sổ bài học** để xem / tắt / bật / xoá; **Trạng thái vòng học** để so từng bộ máy bằng số thật (số lượt, thời gian trung bình, số lần hỏng), lần học cuối.
 - Micro Claude hoặc ChatGPT hỏng 2 lượt liền → hiện thông báo macOS (≤1 lần / 6 giờ), nói rõ micro nào và cách sửa.
+- Phím để nói cũng được đo: mỗi lần bấm phím ghi lại là nói thật hay **bật nhầm** (huỷ trong 2 giây đầu, hoặc không có tiếng nói). Phím nào nhầm 6 trong 20 lần gần nhất thì app nhắc đổi phím (≤1 lần / 7 ngày cho mỗi phím; tắt bằng `"nhac_phim": false` trong `cau-hinh.json`). Xem số ở **Trạng thái vòng học**.
 
 Dữ liệu nằm ở `~/Library/Application Support/MicChepLoi/` (Mac) hoặc `%APPDATA%\MicChepLoi\` (Windows):
-`luot.jsonl` (nhật ký: `may_chon`, `duong` = claude / nhanh (ChatGPT) / whisper, `loi_claude`, `loi_nhanh`) · `so-bai-hoc.json` (sổ) · `chan-doan-app.json` (app đã có quyền gì, đã nghe được phím chưa) · `claude-token` (token Claude, quyền 600) · `cau-hinh.json` (`bo_may`: claude|chatgpt; tuỳ chọn `claude_env_file`: tệp .env có dòng `CLAUDE_CODE_OAUTH_TOKEN=`; `lenh_bao`: lệnh shell nhận nội dung báo ở $1 để gửi cảnh báo đi nơi khác).
+`luot.jsonl` (nhật ký: `may_chon`, `duong` = claude / nhanh (ChatGPT) / whisper, `phim` đã bật lượt nói, `loi_claude`, `loi_nhanh`) · `so-bai-hoc.json` (sổ) · `phim.json` (số lần bấm và bật nhầm của từng phím) · `chan-doan-app.json` (app đã có quyền gì, đang nghe phím nào, nhận phím lần cuối lúc nào) · `claude-token` (token Claude, quyền 600) · `cau-hinh.json` (`bo_may`: claude|chatgpt; `phim`: phím để nói, sửa tệp là app nhận trong 2 giây; tuỳ chọn `claude_env_file`: tệp .env có dòng `CLAUDE_CODE_OAUTH_TOKEN=`; `lenh_bao`: lệnh shell nhận nội dung báo ở $1 để gửi cảnh báo đi nơi khác).
 
 ## Cách hoạt động & lưu ý
 
@@ -91,12 +107,12 @@ B="$HOME/Applications/Mic Chep Loi.app/Contents/MacOS/MicChepLoi"
 "$B" --may chatgpt           # đổi bộ máy mặc định
 "$B" --day "Kiều My → Tiểu Mỹ"
 "$B" --so                    # liệt kê sổ · --so tat 3 · --so bat 3 · --so xoa 3
-bash tests/chay-test.sh      # test lõi 19 phép (máy chủ giả Claude WebSocket + ChatGPT, không gọi mạng thật)
+bash tests/chay-test.sh      # test cửa sổ chọn phím + lõi (máy chủ giả Claude WebSocket + ChatGPT, không gọi mạng thật, không gửi phím)
 bash tests/thu-that.sh       # thử THẬT 16 lượt tiếng Việt cho cả 2 micro: tỉ lệ sai từ + thời gian
 ```
 
 ## Cấu trúc mã
 
-- `app/` — bản macOS (Swift): `Loi.swift` lõi (chép lời, sổ, nhật ký, Shift), `main.swift` giao diện, `icon.swift` vẽ icon.
-- `win/` — bản Windows (C# 5, .NET Framework 4): `Loi.cs` lõi tương ứng, `App.cs` giao diện, `cai-dat.bat`.
-- `tests/` — test lõi macOS.
+- `app/` — bản macOS (Swift): `Loi.swift` lõi (chép lời, sổ, nhật ký), `Phim.swift` phím để nói (luật nhận/từ chối, bộ nhận phím, số đo), `ChonPhim.swift` cửa sổ chọn phím, `main.swift` giao diện, `icon.swift` vẽ icon.
+- `win/` — bản Windows (C# 5, .NET Framework 4): `Loi.cs` lõi tương ứng, `App.cs` giao diện, `cai-dat.bat`. Bản này chưa có phần chọn bộ máy và đổi phím.
+- `tests/` — test macOS: `swift/` lõi + phím, `cua-so/` cửa sổ chọn phím (không hiện lên màn hình).
