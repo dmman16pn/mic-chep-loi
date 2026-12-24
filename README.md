@@ -27,9 +27,11 @@ bash cai-dat.sh
 
 Script tự build app, cài vào `~/Applications/Mic Chep Loi.app` và bật **luôn chạy**: một LaunchAgent (`~/Library/LaunchAgents/com.shinsu.mic-chep-loi.plist`, KeepAlive) mở app khi đăng nhập và tự mở lại sau vài giây nếu app bị tắt/văng. Muốn tắt hẳn: `launchctl bootout gui/$(id -u)/com.shinsu.mic-chep-loi`. Nếu máy chưa có công cụ build của Apple, nó mở hộp cài **Command Line Tools** — cài xong chạy lại `bash cai-dat.sh`.
 
+**Nâng cấp không mất quyền:** `ky-app.sh` ký app bằng một chứng chỉ cố định của riêng máy bạn (tự tạo ở lần cài đầu, nằm trong `~/Library/Keychains/mic-chep-loi-ky.keychain-db`), nên chạy lại `bash cai-dat.sh` thì quyền Micro và Trợ năng vẫn giữ. Đừng xoá keychain này.
+
 Lần mở đầu tiên app hiện cửa sổ 3 bước:
 
-1. **Tài khoản AI** — dùng Claude: chạy `claude setup-token` trong Terminal, rồi bấm icon › *Thêm token Claude…* và dán token. Dùng ChatGPT: bấm *Đăng nhập ChatGPT*, trình duyệt mở trang đăng nhập OpenAI, đăng nhập xong là liên kết xong.
+1. **Tài khoản AI** — dùng Claude: chạy `claude setup-token` trong Terminal, rồi bấm icon › *Thêm token Claude…* và dán token (app tự bỏ xuống dòng, dấu cách thừa và thử kết nối, chạy được mới lưu). Dùng ChatGPT: bấm *Đăng nhập ChatGPT*, trình duyệt mở trang đăng nhập OpenAI, đăng nhập xong là liên kết xong.
 2. **Cho phép Micro.**
 3. **Cho phép Trợ năng** (Cài đặt hệ thống › Quyền riêng tư & Bảo mật › Trợ năng › bật *Mic Chép Lời*) — để app nghe phím bấm và tự dán chữ.
    Nếu đã có *Mic Chép Lời* trong danh sách mà bấm phím vẫn không chạy: chọn nó, bấm **−** để xoá, rồi bật lại từ cửa sổ cài đặt của app.
@@ -59,7 +61,7 @@ Icon micro xanh nằm góc phải màn hình và ở khay hệ thống (cạnh �
 
 - Icon micro nổi kéo đi đâu cũng được; tắt được ở menu *Hiện icon nổi*.
 - Chữ được dán bằng ⌘V rồi trả lại clipboard cũ của bạn.
-- Nhãn dưới icon sau mỗi lượt cho biết bộ máy nào đã chép (vd `0,6s · Claude`).
+- Nhãn sau mỗi lượt cho biết bộ máy nào đã chép (vd `0,6s · Claude`). Bộ máy đã chọn bị hỏng thì ô cạnh con trỏ hiện màu cam kèm lý do (vd `Claude lỗi: token sai/hết hạn → ChatGPT`); rê chuột lên icon để xem câu lỗi đầy đủ.
 - Mặc định **bỏ dấu chấm ở cuối** chữ dán vào (giữ `?`, `!` và dấu chấm giữa các câu). Tắt/bật ở menu › *Bỏ dấu chấm cuối câu* (`cau-hinh.json` `bo_cham_cuoi`).
 
 Gõ chữ hoa bằng Shift (Shift + chữ), giữ Shift lâu, Shift + bấm chuột, hay tổ hợp ⌘/Ctrl + Shift đều **không** bật micro.

@@ -177,7 +177,7 @@ enum Loi {
     /// › tệp claude-token trong thư mục dữ liệu (menu › Token Claude) › dòng CLAUDE_CODE_OAUTH_TOKEN= trong tệp env (cau-hinh.claude_env_file).
     static func claudeToken() -> String? {
         let env = ProcessInfo.processInfo.environment
-        func sach(_ s: String?) -> String? { let t = s?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""; return t.isEmpty ? nil : t }
+        func sach(_ s: String?) -> String? { let t = sachToken(s ?? ""); return t.isEmpty ? nil : t }
         if let t = env["MIC_CLAUDE_TOKEN"] { return sach(t) }
         if let t = sach(env["CLAUDE_CODE_OAUTH_TOKEN"]) { return t }
         if let t = sach(try? String(contentsOf: fClaudeToken, encoding: .utf8)) { return t }
@@ -188,8 +188,24 @@ enum Loi {
         }
         return nil
     }
+    /// Bỏ MỌI khoảng trắng, xuống dòng, ký tự ẩn (kể cả ở giữa): copy từ Terminal hay bị ngắt dòng, token hỏng mà nhìn không ra (24/12/2026).
+    static func sachToken(_ t: String) -> String { String(String.UnicodeScalarView(t.unicodeScalars.filter { (0x21...0x7E).contains($0.value) })) }
+    /// Nối thử tới cổng thật bằng 1 giây im lặng. nil = dùng được, còn lại là lý do.
+    static func thuClaudeToken(_ t: String) -> String? {
+        guard let kn = ClaudeKetNoi(token: t) else { return "Không mở được kết nối tới Claude" }
+        do { _ = try kn.chep(Data(count: 32000), han: 8) } catch { return error.localizedDescription }
+        return kn.hoanTat ? nil : (kn.loi ?? "Claude đóng kết nối giữa chừng")
+    }
+    /// Dọn, thử kết nối, được mới lưu. nil = đã lưu; còn lại là lý do (token cũ giữ nguyên).
+    static func thuVaLuuClaudeToken(_ t: String) -> String? {
+        let s = sachToken(t)
+        if s.isEmpty { return "Chưa có token nào được dán" }
+        if let l = thuClaudeToken(s) { return l }
+        luuClaudeToken(s)
+        return (try? String(contentsOf: fClaudeToken, encoding: .utf8)) == s ? nil : "Không ghi được tệp \(fClaudeToken.path)"
+    }
     static func luuClaudeToken(_ t: String) {
-        chuanBi(); try? t.trimmingCharacters(in: .whitespacesAndNewlines).write(to: fClaudeToken, atomically: true, encoding: .utf8)
+        chuanBi(); try? sachToken(t).write(to: fClaudeToken, atomically: true, encoding: .utf8)
         try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: fClaudeToken.path)
     }
 
@@ -211,10 +227,10 @@ enum Loi {
         private var ss: URLSession!, task: URLSessionWebSocketTask!
         private let q = DispatchQueue(label: "mic.claude"), xongSem = DispatchSemaphore(value: 0)
         private var chot: [String] = [], tam = "", xong = false, giu: DispatchSourceTimer?
-        private(set) var loi: String?
+        private(set) var loi: String?, hoanTat = false   // hoanTat: máy chủ đã nhận đủ và báo hết lượt
         let luc = Date()
-        init?(ngonNgu: String = "vi") {
-            guard let tk = Loi.claudeToken(),
+        init?(ngonNgu: String = "vi", token: String? = nil) {
+            guard let tk = token ?? Loi.claudeToken(),
                   var u = URLComponents(string: Loi.urlClaude) else { return nil }
             u.queryItems = [("encoding", "linear16"), ("sample_rate", "16000"), ("channels", "1"), ("endpointing_ms", "300"),
                             ("utterance_end_ms", "1000"), ("language", ngonNgu), ("use_conversation_engine", "true")].map { URLQueryItem(name: $0.0, value: $0.1) }
@@ -245,7 +261,7 @@ enum Loi {
                         switch o["type"] as? String {
                         case "TranscriptText": s.tam = (o["data"] as? String) ?? s.tam           // chữ tạm của câu đang nói (cộng dồn)
                         case "TranscriptEndpoint": if !s.tam.isEmpty { s.chot.append(s.tam); s.tam = "" }   // hết 1 câu
-                        case "TranscriptStreamEnd": s.ket()
+                        case "TranscriptStreamEnd": s.hoanTat = true; s.ket()
                         case "TranscriptError", "Error":
                             s.ket("Micro Claude báo lỗi: " + String(((o["description"] ?? o["message"] ?? o["error"]).map { "\($0)" } ?? "\(o)").prefix(150)))
                         default: break
@@ -392,6 +408,27 @@ enum Loi {
         if text.isEmpty { l["loi"] = "Không nghe rõ" }
         ghiLuot(l); demLoi("chep", nil)
         return l
+    }
+    /// Lý do ngắn đủ chỗ trong ô cạnh con trỏ; câu đầy đủ nằm ở nhật ký và chú thích của icon.
+    static func lyDoNgan(_ l: String, _ m: May) -> String {
+        if l.contains("HTTP 401") || l.contains("HTTP 403") { return m == .claude ? "token sai/hết hạn" : "phiên hết hạn" }
+        if l.contains("HTTP 429") { return "hết lượt" }
+        if let r = l.range(of: "HTTP \\d+", options: .regularExpression) { return String(l[r]) }
+        if l.hasPrefix("Chưa có token") { return "chưa có token" }
+        if l.hasPrefix("Chưa đăng nhập") { return "chưa đăng nhập" }
+        if l.contains("không trả chữ") { return "quá lâu" }
+        if l.contains("báo lỗi") { return "máy chủ báo lỗi" }
+        // Lỗi mạng của macOS là câu tiếng Anh: Claude có tiền tố "Micro Claude: ", ChatGPT thì để nguyên câu.
+        if l.contains("mất kết nối") || l.hasPrefix("Micro Claude: ") || (m == .chatgpt && !l.isEmpty) { return "mất kết nối" }
+        return "lỗi lạ"
+    }
+    /// Nhãn sau 1 lượt chép được. thay = bộ máy đã chọn hỏng, bộ máy khác chép thay.
+    static func nhanLuot(_ l: [String: Any]) -> (chu: String, thay: Bool) {
+        let duong = l["duong"] as? String ?? "", ten = ["claude": "Claude", "nhanh": "ChatGPT", "whisper": "whisper"][duong] ?? duong
+        if let m = May(rawValue: l["may_chon"] as? String ?? ""), m.duong != duong {
+            return ("\(m.ten) lỗi: \(lyDoNgan(l["loi_" + m.duong] as? String ?? "", m)) → \(ten)", true)
+        }
+        return (String(format: "%.1fs", Double(l["ms"] as? Int ?? 0) / 1000).replacingOccurrences(of: ".", with: ",") + " · " + ten, false)
     }
     static func ghiLuot(_ l: [String: Any]) {
         guard var d = try? JSONSerialization.data(withJSONObject: l) else { return }

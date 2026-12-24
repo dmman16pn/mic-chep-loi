@@ -31,7 +31,7 @@ final class Panel: NSPanel {
     }
 }
 
-enum TT { case nghi, ghi, chep, xong, loi }
+enum TT { case nghi, ghi, chep, xong, loi, thay }   // thay = chép được nhưng bằng bộ máy dự phòng
 
 // ---------- icon nổi (xanh dương) ----------
 final class MicView: NSView {
@@ -42,12 +42,12 @@ final class MicView: NSView {
     private var diemDau: NSPoint = .zero, keo = false
     override func draw(_ r: NSRect) {
         let o = NSRect(x: (bounds.width - CO) / 2, y: bounds.height - CO - 4, width: CO, height: CO)
-        let mau: NSColor = tt == .ghi ? .systemRed : tt == .chep ? .systemOrange : tt == .xong ? .systemGreen : tt == .loi ? .systemYellow : XANH
+        let mau: NSColor = tt == .ghi ? .systemRed : tt == .chep || tt == .thay ? .systemOrange : tt == .xong ? .systemGreen : tt == .loi ? .systemYellow : XANH
         if tt == .ghi { let d = 4 + 5 * nhip; mau.withAlphaComponent(0.3).setFill(); NSBezierPath(ovalIn: o.insetBy(dx: -d / 2, dy: -d / 2)).fill() }
         let tron = NSBezierPath(ovalIn: o)
         if tt == .nghi { NSGradient(starting: XANH, ending: XANH_DAM)!.draw(in: tron, angle: -90) } else { mau.setFill(); tron.fill() }
         NSColor.white.withAlphaComponent(0.55).setStroke(); let v = NSBezierPath(ovalIn: o.insetBy(dx: 1, dy: 1)); v.lineWidth = 1.5; v.stroke()
-        veBieuTuong(["mic.fill", "stop.fill", "ellipsis", "checkmark", "exclamationmark"][[TT.nghi, .ghi, .chep, .xong, .loi].firstIndex(of: tt)!], o, co: 24)
+        veBieuTuong(["mic.fill", "stop.fill", "ellipsis", "checkmark", "exclamationmark", "exclamationmark"][[TT.nghi, .ghi, .chep, .xong, .loi, .thay].firstIndex(of: tt)!], o, co: 24)
         if !nhan.isEmpty {
             let s = NSAttributedString(string: nhan, attributes: [.font: NSFont.systemFont(ofSize: 10, weight: .semibold), .foregroundColor: NSColor.white]), sz = s.size()
             let k = NSRect(x: (bounds.width - sz.width) / 2 - 6, y: 2, width: sz.width + 12, height: sz.height + 4)
@@ -77,11 +77,11 @@ final class PillView: NSView {
     var nhip: CGFloat = 0.5
     override func draw(_ r: NSRect) {
         let k = bounds.insetBy(dx: 1, dy: 1)
-        let mau: NSColor = tt == .chep ? .systemOrange : tt == .xong ? .systemGreen : tt == .loi ? .systemRed : XANH
+        let mau: NSColor = tt == .chep || tt == .thay ? .systemOrange : tt == .xong ? .systemGreen : tt == .loi ? .systemRed : XANH
         mau.withAlphaComponent(0.96).setFill(); NSBezierPath(roundedRect: k, xRadius: k.height / 2, yRadius: k.height / 2).fill()
         let tron = NSRect(x: 5, y: (bounds.height - 22) / 2, width: 22, height: 22)
         NSColor.white.withAlphaComponent(tt == .ghi ? 0.25 + 0.35 * nhip : 0.25).setFill(); NSBezierPath(ovalIn: tron).fill()
-        veBieuTuong(tt == .xong ? "checkmark" : tt == .loi ? "exclamationmark" : tt == .chep ? "ellipsis" : "mic.fill", tron, co: 12)
+        veBieuTuong(tt == .xong ? "checkmark" : tt == .loi || tt == .thay ? "exclamationmark" : tt == .chep ? "ellipsis" : "mic.fill", tron, co: 12)
         NSAttributedString(string: chu, attributes: [.font: NSFont.systemFont(ofSize: 12, weight: .semibold), .foregroundColor: NSColor.white])
             .draw(at: NSPoint(x: 33, y: (bounds.height - 15) / 2))
     }
@@ -217,9 +217,9 @@ final class App: NSObject, NSApplicationDelegate {
     // ----- phím để nói: mặc định Shift ×2 = nói, Shift ×1 = dừng & điền (cần quyền Trợ năng) -----
     func apPhim(_ p: Phim) {
         boPhim = BoPhim(phim: p, bat: ud.bool(forKey: "phimShift"))   // "phimShift" = bật/tắt phím, giữ tên cũ để không mất lựa chọn của người dùng
-        view.toolTip = "\(p.ten): \(p.cachBam.lowercased()) · bấm icon để chọn bộ máy Claude/ChatGPT và đổi phím"
-        ghiChanDoan()
+        datChuThich(); ghiChanDoan()
     }
+    func datChuThich() { view.toolTip = "\(phim.ten): \(phim.cachBam.lowercased()) · bấm icon để chọn bộ máy Claude/ChatGPT và đổi phím" }
     func datPhim(_ p: Phim) {
         Loi.datPhimNoi(p); ud.set(true, forKey: "phimShift"); apPhim(p)
         if tt != .ghi && tt != .chep { baoXong("Phím: \(p.tenNgan)", loi: false) }
@@ -311,14 +311,18 @@ final class App: NSObject, NSApplicationDelegate {
     }
     func hienPill(_ chu: String) {
         pillV.chu = chu
-        let rong = min(320, (chu as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12, weight: .semibold)]).width + 46)
+        let rong = min(480, (chu as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 12, weight: .semibold)]).width + 46)
         if !pill.isVisible {
             let c = viTriConTro(), man = NSScreen.screens.first { $0.frame.contains(c.origin) }?.visibleFrame ?? NSScreen.main!.visibleFrame
             var o = NSPoint(x: c.minX - 4, y: c.maxY + 6)
             if o.y + 32 > man.maxY { o.y = c.minY - 38 }
             o.x = min(max(o.x, man.minX + 4), man.maxX - rong - 4)
             pill.setFrame(NSRect(x: o.x, y: o.y, width: rong, height: 32), display: true); pill.orderFrontRegardless()
-        } else { var f = pill.frame; f.size.width = rong; pill.setFrame(f, display: true) }
+        } else {   // chữ dài ra thì ô nở sang phải: kéo lại để không tràn mép màn hình
+            var f = pill.frame; f.size.width = rong
+            if let man = pill.screen?.visibleFrame { f.origin.x = max(man.minX + 4, min(f.origin.x, man.maxX - rong - 4)) }
+            pill.setFrame(f, display: true)
+        }
         pillV.frame = NSRect(x: 0, y: 0, width: rong, height: 32)
     }
 
@@ -372,10 +376,12 @@ final class App: NSObject, NSApplicationDelegate {
                     return
                 }
                 self.luotCuoi = j; _ = self.doPhim(nham: false)
-                let ms = Double(j["ms"] as? Int ?? 0), thay = (j["thay"] as? [Any])?.count ?? 0
+                let thay = (j["thay"] as? [Any])?.count ?? 0, nhan = Loi.nhanLuot(j)
                 let daDan = self.dan(text, vao: appDich)
-                let may = ["claude": " · Claude", "nhanh": " · ChatGPT", "whisper": " · whisper"][j["duong"] as? String ?? ""] ?? ""
-                self.baoXong(String(format: "%.1fs", ms / 1000).replacingOccurrences(of: ".", with: ",") + may + (thay > 0 ? " · áp \(thay) từ" : "") + (daDan ? "" : " · ⌘V để dán"), loi: false)
+                self.baoXong(nhan.chu + (thay > 0 ? " · áp \(thay) từ" : "") + (daDan ? "" : " · ⌘V để dán"), loi: false, thay: nhan.thay)
+                if nhan.thay, let m = Loi.May(rawValue: j["may_chon"] as? String ?? "") {   // nhãn dưới icon chỉ đủ chỗ vài chữ
+                    self.view.nhan = "\(m.ten) lỗi"; self.view.toolTip = j["loi_" + m.duong] as? String
+                } else { self.datChuThich() }
             }
         }
     }
@@ -395,11 +401,11 @@ final class App: NSObject, NSApplicationDelegate {
         }
         return true
     }
-    func baoXong(_ s: String, loi: Bool) {
-        tt = loi ? .loi : .xong; view.nhan = s
-        if pill.isVisible || loi { hienPill(loi ? s : "✓ " + s) }
+    func baoXong(_ s: String, loi: Bool, thay: Bool = false) {
+        tt = loi ? .loi : thay ? .thay : .xong; view.nhan = s
+        if pill.isVisible || loi || thay { hienPill(loi || thay ? s : "✓ " + s) }
         hen?.invalidate()
-        hen = Timer.scheduledTimer(withTimeInterval: loi ? 4 : 1.6, repeats: false) { [weak self] _ in
+        hen = Timer.scheduledTimer(withTimeInterval: loi || thay ? 4 : 1.6, repeats: false) { [weak self] _ in
             guard let me = self, me.tt != .ghi else { return }
             me.tt = .nghi; me.view.nhan = ""; me.pill.orderOut(nil) }
     }
@@ -447,7 +453,7 @@ final class App: NSObject, NSApplicationDelegate {
             let i = NSMenuItem(title: "   \(may.ten)  (\(ghiChu))", action: #selector(chonMay(_:)), keyEquivalent: ""); i.target = self
             i.representedObject = may.rawValue; i.state = may == chon ? .on : .off; m.addItem(i)
         }
-        muc("   Hỏng thì tự dùng \(chon.khac.ten), rồi whisper tại máy", nil)
+        muc("   Hỏng thì tự dùng \(chon.khac.ten)" + (Loi.timWhisper() != nil ? ", rồi whisper tại máy" : " (chưa cài whisper tại máy)"), nil)
         m.addItem(.separator())
         if tap == nil { muc("⚠️ Phím để nói chưa chạy — cần quyền Trợ năng", #selector(moHuongDan)) }
         else if tt != .ghi {   // không gắn việc cho dòng này: có việc thì bấm vào là chạy việc đó, không mở menu con
@@ -504,7 +510,18 @@ final class App: NSObject, NSApplicationDelegate {
     }
     @objc func nhapTokenClaude() {
         guard let t = hoi("Token micro Claude", "Dán token OAuth của tài khoản Claude (gói Pro/Max).\nTạo bằng lệnh trong Terminal:  claude setup-token\nToken lưu ở \(Loi.fClaudeToken.path) (chỉ tài khoản máy này đọc được).", goiY: "sk-ant-oat01-…"), !t.isEmpty else { return }
-        Loi.luuClaudeToken(t); huongDan.capNhat(); baoXong("Đã lưu token Claude", loi: false)
+        view.nhan = "thử token…"
+        DispatchQueue.global().async {   // chờ mạng tối đa ~8 giây, không làm đứng app
+            let loi = Loi.thuVaLuuClaudeToken(t)
+            DispatchQueue.main.async {
+                self.huongDan.capNhat()
+                let ranh = self.tt != .ghi && self.tt != .chep   // đang nói thì không đè lên lượt đó
+                if ranh { self.view.nhan = "" }
+                if let l = loi {
+                    self.thongBao("Chưa lưu token Claude", "Thử kết nối không được: \(l)\n\n" + (l.contains("401") || l.contains("403") ? "Token sai hoặc hết hạn. Tạo lại bằng lệnh claude setup-token rồi dán lại." : "Kiểm tra mạng rồi dán lại.") + "\nToken cũ (nếu có) vẫn giữ nguyên.")
+                } else if ranh { self.baoXong("Token Claude chạy tốt, đã lưu", loi: false) }
+            }
+        }
     }
     func hoi(_ td: String, _ nd: String, goiY: String) -> String? {
         NSApp.activate(ignoringOtherApps: true)

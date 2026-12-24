@@ -80,6 +80,33 @@ ok("token Claude: biến môi trường › tệp claude-token › tệp env c�
     setenv("MIC_CLAUDE_TOKEN", "ctk", 1); try kiem(Loi.claudeToken() == "ctk")
     try? FileManager.default.removeItem(at: Loi.fClaudeToken)
 }
+ok("token Claude dính xuống dòng/dấu cách ở GIỮA (copy từ Terminal) -> tự dọn, cả tệp đã lưu từ trước") {
+    unsetenv("MIC_CLAUDE_TOKEN")
+    Loi.luuClaudeToken(" sk-ant-oat01-ab\n cd\u{00A0}e\u{200B}f\r\n")
+    try kiem(try String(contentsOf: Loi.fClaudeToken, encoding: .utf8) == "sk-ant-oat01-abcdef")
+    try "sk-ant-oat01-ab\n cd".write(to: Loi.fClaudeToken, atomically: true, encoding: .utf8); try kiem(Loi.claudeToken() == "sk-ant-oat01-abcd", Loi.claudeToken() ?? "nil")
+    try " \n ".write(to: Loi.fClaudeToken, atomically: true, encoding: .utf8); try kiem(Loi.claudeToken() == "tk-env", "tệp rỗng thì dùng nguồn kế tiếp")
+    try? FileManager.default.removeItem(at: Loi.fClaudeToken); setenv("MIC_CLAUDE_TOKEN", "ctk", 1)
+}
+ok("lưu token Claude: thử kết nối trước, đúng mới lưu; sai, rỗng hoặc mất mạng thì giữ token cũ và nói lý do") {
+    func tep() -> String? { try? String(contentsOf: Loi.fClaudeToken, encoding: .utf8) }
+    try kiem(Loi.thuVaLuuClaudeToken(" c\ntk ") == nil); try kiem(tep() == "ctk", tep() ?? "nil")
+    let sai = Loi.thuVaLuuClaudeToken("token-sai"); try kiem((sai ?? "").contains("401"), sai ?? "nil"); try kiem(tep() == "ctk")
+    try kiem(Loi.thuVaLuuClaudeToken(" \n") != nil && tep() == "ctk")
+    setenv("MIC_CLAUDE_URL", "ws://127.0.0.1:1/ws-ok", 1); let mat = Loi.thuVaLuuClaudeToken("ctk2"); setenv("MIC_CLAUDE_URL", env["MIC_CLAUDE_URL"]!, 1)
+    try kiem(mat != nil && !mat!.contains("401") && tep() == "ctk", mat ?? "nil")
+    try? FileManager.default.removeItem(at: Loi.fClaudeToken)
+}
+ok("nhãn sau lượt nói: bộ máy đã chọn hỏng thì nói rõ lý do và bộ máy chép thay") {
+    let d = Loi.nhanLuot(["may_chon": "claude", "duong": "claude", "ms": 1400]); try kiem(d.chu == "1,4s · Claude" && !d.thay, d.chu)
+    for (loi, y) in [("Cổng chép lời Claude trả HTTP 401", "token sai/hết hạn"), ("Cổng chép lời Claude trả HTTP 429", "hết lượt"), ("Cổng chép lời Claude trả HTTP 503", "HTTP 503"),
+                     ("Chưa có token Claude", "chưa có token"), ("Micro Claude mất kết nối: x", "mất kết nối"), ("Micro Claude không trả chữ sau 12s", "quá lâu"), ("Micro Claude: The Internet connection appears to be offline.", "mất kết nối"), ("Micro Claude báo lỗi: x", "máy chủ báo lỗi"), ("lạ", "lỗi lạ")] {
+        let k = Loi.nhanLuot(["may_chon": "claude", "duong": "nhanh", "ms": 1400, "loi_claude": loi]); try kiem(k.chu == "Claude lỗi: \(y) → ChatGPT" && k.thay, k.chu)
+    }
+    let g = Loi.nhanLuot(["may_chon": "chatgpt", "duong": "claude", "ms": 900, "loi_nhanh": "Cổng chép lời ChatGPT trả HTTP 401"]); try kiem(g.chu == "ChatGPT lỗi: phiên hết hạn → Claude" && g.thay, g.chu)
+    let m = Loi.nhanLuot(["may_chon": "chatgpt", "duong": "claude", "ms": 900, "loi_nhanh": "The Internet connection appears to be offline."]); try kiem(m.chu == "ChatGPT lỗi: mất kết nối → Claude", m.chu)
+    let w = Loi.nhanLuot(["may_chon": "claude", "duong": "whisper", "ms": 900, "loi_claude": "Chưa có token Claude"]); try kiem(w.chu.hasSuffix("→ whisper") && w.thay, w.chu)
+}
 ok("chọn bộ máy: lưu ở cau-hinh.json, mặc định Claude") {
     unsetenv("MIC_BO_MAY"); Loi.ghiJson(Loi.fCauHinh, [:]); try kiem(Loi.mayChon == .claude && Loi.boChamCuoi)   // mặc định: Claude, bỏ chấm cuối
     Loi.datBoChamCuoi(false)

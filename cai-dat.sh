@@ -28,22 +28,29 @@ cat > "$B/Contents/Info.plist" <<PL
 <key>CFBundleExecutable</key><string>MicChepLoi</string>
 <key>CFBundleIconFile</key><string>AppIcon</string>
 <key>CFBundlePackageType</key><string>APPL</string>
-<key>CFBundleShortVersionString</key><string>2.4</string>
-<key>CFBundleVersion</key><string>6</string>
+<key>CFBundleShortVersionString</key><string>2.6</string>
+<key>CFBundleVersion</key><string>10</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>LSUIElement</key><true/>
 <key>NSMicrophoneUsageDescription</key><string>Ghi giọng nói của bạn để chép thành chữ và điền vào chỗ con trỏ.</string>
 </dict></plist>
 PL
-# Ký bằng chứng chỉ Apple Development nếu máy có (giữ quyền Micro/Trợ năng qua các lần build), không thì ký tạm.
-ID=$(security find-identity -v -p codesigning 2>/dev/null | awk '/Apple Development/ {print $2; exit}' || true)
-codesign --force --sign "${ID:--}" "$B" && codesign --verify "$B"
+# Ký bằng chứng chỉ cố định (ky-app.sh) để giữ quyền Micro/Trợ năng qua các lần nâng cấp.
+bash ky-app.sh "$B"
+danh_tinh() { codesign -d -r- "$1" 2>&1 | sed -n 's/^#* *designated => //p'; }
+CU=""; [ -d "$APP" ] && CU=$(danh_tinh "$APP")
 NHAN=com.shinsu.mic-chep-loi; PL="$HOME/Library/LaunchAgents/$NHAN.plist"; DL="$HOME/Library/Application Support/MicChepLoi"
 launchctl bootout "gui/$(id -u)/$NHAN" 2>/dev/null || true   # dừng bản đang giữ app chạy, để chép đè an toàn
 osascript -e 'quit app id "com.shinsu.mic-chep-loi"' 2>/dev/null || true
 sleep 1
 mkdir -p "$HOME/Applications" && rm -rf "$APP" && cp -R "$B" "$APP"
 echo "✅ Đã cài: $APP"
+if [ -n "$CU" ] && [ "$CU" != "$(danh_tinh "$APP")" ]; then
+  # Đổi chữ ký: dòng quyền cũ vẫn hiện "bật" mà không còn tác dụng, phải xoá thì macOS mới cho cấp lại.
+  for q in Accessibility Microphone; do tccutil reset $q com.shinsu.mic-chep-loi >/dev/null 2>&1 || true; done
+  echo "⚠️  Chữ ký app vừa đổi: cấp lại quyền Micro và Trợ năng 1 lần (các lần nâng cấp sau không phải cấp nữa)."
+elif [ -n "$CU" ]; then echo "✅ Chữ ký giữ nguyên: không phải cấp lại quyền"
+else echo "→ Cài lần đầu: cấp quyền Micro và Trợ năng theo cửa sổ hướng dẫn"; fi
 # Luôn chạy: launchd mở app khi đăng nhập và tự mở lại nếu app bị tắt/văng (KeepAlive). "Tạm tắt" trong menu chỉ ẩn có hẹn giờ.
 osascript -e 'tell application "System Events" to delete (every login item whose name is "Mic Chep Loi")' >/dev/null 2>&1 || true   # bỏ cách cũ (Login Items), tránh mở 2 lần
 mkdir -p "$HOME/Library/LaunchAgents" "$DL"

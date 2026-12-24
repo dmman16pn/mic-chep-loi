@@ -10,6 +10,9 @@ B="${MIC_BIN:-$HOME/Applications/Mic Chep Loi.app/Contents/MacOS/MicChepLoi}"
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 GOC="$HOME/Library/Application Support/MicChepLoi/cau-hinh.json"
 [ -f "$GOC" ] && python3 -c "import json,sys; d=json.load(open(sys.argv[1])); d.pop('lenh_bao',None); json.dump(d,open(sys.argv[2],'w'))" "$GOC" "$T/cau-hinh.json"
+# Token lưu qua menu nằm ở thư mục dữ liệu thật: đưa qua biến môi trường, không chép ra thư mục tạm.
+TK="$(dirname "$GOC")/claude-token"
+if [ -z "${CLAUDE_CODE_OAUTH_TOKEN:-}" ] && [ -s "$TK" ]; then export CLAUDE_CODE_OAUTH_TOKEN="$(cat "$TK")"; fi
 cat > "$T/cau.txt" <<'C'
 Chiều nay nhớ gửi báo giá hàng Tết cho khách Kim Mỹ nhé.
 Anh ơi đơn hàng của chị Lan ở Long Xuyên giao chưa vậy?
