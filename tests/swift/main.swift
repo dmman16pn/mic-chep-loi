@@ -1,5 +1,5 @@
 // Test lõi Mic Chép Lời — chạy: bash tests/chay-test.sh (không gọi mạng thật, không báo thật)
-import Foundation
+import AppKit
 import Carbon
 var n = 0, hong = 0
 func ok(_ ten: String, _ f: () throws -> Void) { do { try f(); n += 1; print("✓", ten) } catch { hong += 1; print("✗", ten, "—", error.localizedDescription) } }
@@ -145,27 +145,39 @@ ok("phím đã chọn: mặc định Shift, lưu rồi đọc lại đúng, khô
     for p in [F8, OPTION, Phim(ma: 46, boTro: [CTRL, OPT, CMD, SHIFT])] { Loi.datPhimNoi(p); try kiem(Loi.phimNoi == p, "\(Loi.phimNoi)") }
     try kiem(Loi.mayChon == .chatgpt)
 }
-ok("cấu hình phím hỏng hoặc là phím gõ chữ -> về Shift (không nuốt mất chữ khi gõ)") {
+ok("cấu hình phím hỏng hoặc phím không thể dùng -> về Shift") {
     Loi.datPhimNoi(F8); try kiem(Loi.phimNoi == F8)
-    for x in [["ma": 0], ["ma": 49, "bo_tro": ["shift"]], ["ma": "F8"], "f8", ["bo_tro": ["ctrl"]]] as [Any] {
+    for x in [["ma": 53], ["ma": 57], ["ma": -5], ["ma": 99999], ["ma": "F8"], "f8", ["bo_tro": ["ctrl"]]] as [Any] {
         Loi.ghiJson(Loi.fCauHinh, ["phim": x]); try kiem(Loi.phimNoi == Phim.macDinh, "\(x)")
     }
     Loi.ghiJson(Loi.fCauHinh, ["bo_cham_cuoi": false])
 }
 let heThongMau = [Phim(ma: 49, boTro: CTRL), Phim(ma: 103), Phim(ma: 48, boTro: CMD)]   // ⌃Space đổi bộ gõ, F11, ⌘Tab
-func dung(_ p: Phim, haiLan: CGEventFlags = []) -> Bool { p.lyDoTuChoi(heThong: heThongMau, haiLan: haiLan) == nil }
-ok("dùng được: phím bổ trợ, phím F, Option + phím, tổ hợp từ 2 phím bổ trợ") {
-    for p in [Phim.macDinh, OPTION, F8, Phim(ma: 105), Phim(ma: 49, boTro: OPT), CTRL_OPT_M, Phim(ma: 46, boTro: [CMD, SHIFT]), Phim(ma: 100, boTro: SHIFT)] { try kiem(dung(p), p.ten) }
+let AM_LUONG = Phim(ma: Phim.NHAC + 0), PHAT_NHAC = Phim(ma: Phim.NHAC + 16)
+func xet(_ p: Phim, haiLan: CGEventFlags = []) -> Phim.Muc { p.xet(heThong: heThongMau, haiLan: haiLan).muc }
+ok("dùng được ngay: phím bổ trợ, phím F, Option + phím, tổ hợp từ 2 phím bổ trợ") {
+    for p in [Phim.macDinh, OPTION, F8, Phim(ma: 105), Phim(ma: 49, boTro: OPT), CTRL_OPT_M, Phim(ma: 46, boTro: [CMD, SHIFT]), Phim(ma: 100, boTro: SHIFT)] { try kiem(xet(p) == .duoc, p.ten) }
 }
-ok("từ chối: phím gõ chữ, ⌘C/⌃C, Esc, Caps Lock, phím phụ của app, phím macOS đang dùng") {
-    for p in [Phim(ma: 0), Phim(ma: 0, boTro: SHIFT), Phim(ma: 49), Phim(ma: 36), Phim(ma: 123), Phim(ma: 8, boTro: CMD), Phim(ma: 8, boTro: CTRL), Phim(ma: 53), Phim(ma: 53, boTro: [CTRL, OPT]),
-              Phim(ma: 57), Phim(ma: 49, boTro: [CTRL, OPT]), Phim(ma: 103), Phim(ma: 49, boTro: CTRL)] { try kiem(!dung(p), p.ten) }
+ok("chọn được nhưng cảnh báo: phím gõ chữ, ⌘C/⌃C, phím macOS đang dùng, phím âm lượng/nhạc") {
+    for p in [Phim(ma: 0), Phim(ma: 0, boTro: SHIFT), Phim(ma: 49), Phim(ma: 50), Phim(ma: 123), Phim(ma: 8, boTro: CMD), Phim(ma: 8, boTro: CTRL), Phim(ma: 103), Phim(ma: 49, boTro: CTRL), AM_LUONG, PHAT_NHAC] { try kiem(xet(p) == .canhBao, p.ten) }
+    for p in [Phim(ma: 0), Phim(ma: 103), PHAT_NHAC] { Loi.datPhimNoi(p); try kiem(Loi.phimNoi == p, p.ten) }   // lưu rồi đọc lại vẫn là phím đó
+    Loi.ghiJson(Loi.fCauHinh, ["bo_cham_cuoi": false])
 }
-ok("⌃⌥Space: nói là app đã dùng sẵn, dù macOS cũng khai phím đó (thử thật: app nhận trước)") {
-    let p = Phim(ma: 49, boTro: [CTRL, OPT]); try kiem(p.lyDoTuChoi(heThong: [p], haiLan: [])?.hasPrefix("App ") == true, p.lyDoTuChoi(heThong: [p], haiLan: []) ?? "nil")
+ok("không chọn được: Esc (huỷ lượt nói), Caps Lock, ⌃⌥Space (app đã dùng sẵn)") {
+    for p in [Phim(ma: 53), Phim(ma: 53, boTro: [CTRL, OPT]), Phim(ma: 57), Phim(ma: 49, boTro: [CTRL, OPT])] { try kiem(xet(p) == .tuChoi, p.ten) }
 }
-ok("Ctrl bấm 2 lần: chỉ nhận khi macOS không dùng nó để đọc chính tả") {
-    try kiem(dung(Phim(ma: 59))); try kiem(!dung(Phim(ma: 59), haiLan: CTRL)); try kiem(dung(OPTION, haiLan: CTRL))
+ok("Ctrl bấm 2 lần: cảnh báo khi macOS cũng dùng nó để đọc chính tả") {
+    try kiem(xet(Phim(ma: 59)) == .duoc); try kiem(xet(Phim(ma: 59), haiLan: CTRL) == .canhBao); try kiem(xet(OPTION, haiLan: CTRL) == .duoc)
+}
+/// Sự kiện thật của phím âm lượng/nhạc: loại 14, mã nằm trong data1 (0xA = nhấn, 0xB = nhả).
+func suKienNhac(_ nx: Int, xuong: Bool, lap: Bool = false, kieu: Int16 = 8) -> CGEvent {
+    NSEvent.otherEvent(with: .systemDefined, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, subtype: kieu, data1: nx << 16 | (xuong ? 0xA : 0xB) << 8 | (lap ? 1 : 0), data2: -1)!.cgEvent!
+}
+ok("đọc phím âm lượng, độ sáng, nhạc (hàng phím F của bàn phím Apple); bỏ sự kiện hệ thống khác") {
+    let a = Phim.phimNhac(suKienNhac(16, xuong: true)), b = Phim.phimNhac(suKienNhac(0, xuong: false)), c = Phim.phimNhac(suKienNhac(7, xuong: true, lap: true))
+    try kiem(a?.ma == PHAT_NHAC.ma && a?.xuong == true && a?.lap == false); try kiem(b?.ma == AM_LUONG.ma && b?.xuong == false); try kiem(c?.lap == true)
+    try kiem(Phim.phimNhac(suKienNhac(16, xuong: true, kieu: 7)) == nil)      // bấm chuột cũng sinh loại 14
+    try kiem(PHAT_NHAC.ten.contains("Phát"), PHAT_NHAC.ten); try kiem(AM_LUONG.ten.contains("lượng"), AM_LUONG.ten)
 }
 ok("đọc phím tắt macOS đang bật (số thật trên Mac mini), bỏ mục đang tắt và mục trống") {
     func muc(_ ma: Int, _ co: Int, _ bat: Bool = true) -> [String: Any] { [kHISymbolicHotKeyCode as String: ma, kHISymbolicHotKeyModifiers as String: co, kHISymbolicHotKeyEnabled as String: bat] }
@@ -200,6 +212,11 @@ ok("phím F: 1 lần bấm = 1 việc, nuốt cả nhấn lẫn nhả, giữ ph�
     try kiem(b.xuong(101, FN, lap: false, dangGhi: false) == (.khong, false) && !b.len(101))   // F9 để yên cho app khác
     try kiem(b.xuong(100, [FN, SHIFT], lap: false, dangGhi: false) == (.khong, false))         // Shift + F8 cũng vậy
     try kiem(cham(&b, 56, SHIFT, 0) == .khong && cham(&b, 56, SHIFT, 0.2) == .khong)
+}
+ok("chọn F8 trên bàn phím Apple: bấm không giữ fn (ra Phát nhạc) vẫn nhận; chọn phím khác thì phím nhạc chạy như thường") {
+    var b = BoPhim(phim: F8); try kiem(b.xuong(PHAT_NHAC.ma, [], lap: false, dangGhi: false) == (.bam, true) && b.len(PHAT_NHAC.ma)); try kiem(b.xuong(AM_LUONG.ma, [], lap: false, dangGhi: false) == (.khong, false))
+    var c = BoPhim(phim: OPTION); try kiem(c.xuong(PHAT_NHAC.ma, [], lap: false, dangGhi: false) == (.khong, false))
+    var d = BoPhim(phim: AM_LUONG); try kiem(d.xuong(AM_LUONG.ma, [], lap: false, dangGhi: false) == (.bam, true))
 }
 ok("tổ hợp: đúng hết phím bổ trợ mới nhận, gõ chữ m bình thường vẫn ra chữ") {
     var b = BoPhim(phim: CTRL_OPT_M)

@@ -7,6 +7,7 @@ private enum Mau {
     static let chu = m(0x0B1220), phu = m(0x4B5563), vien = m(0x9CA3AF), mo = m(0xA7AFBD)
     static let xanh = m(0x0A6CFF), nenXanh = m(0xDBEBFE), vienXanh = m(0x0F62E6), chuXanh = m(0x0B2A8A)
     static let nenDo = m(0xFEE2E4), vienDo = m(0xD92027), chuDo = m(0xB80D12)
+    static let nenVang = m(0xFEF3C7), vienVang = m(0xD97706), chuVang = m(0x92400E)
 }
 private func chuVe(_ s: String, _ co: CGFloat, _ dam: NSFont.Weight, _ mau: NSColor) -> NSAttributedString {
     NSAttributedString(string: s, attributes: [.font: NSFont.systemFont(ofSize: co, weight: dam), .foregroundColor: mau])
@@ -32,20 +33,20 @@ final class NutTo: NSButton {
     }
 }
 
-/// Khung lớn: hình các phím + 1 câu bên dưới (xanh = cách bấm, đỏ = lý do không nhận).
+/// Khung lớn: hình các phím + 1 câu bên dưới (xanh = cách bấm, vàng = dùng được nhưng có hệ quả, đỏ = không dùng được).
 final class KhungPhim: NSView {
-    private(set) var nut: [String] = [], cau = "", loi = false, coChu: CGFloat = 22
+    private(set) var nut: [String] = [], cau = "", muc = Phim.Muc.duoc, coChu: CGFloat = 22
     override var isFlipped: Bool { true }
-    func dat(_ nut: [String], _ cau: String, loi: Bool) {
-        self.nut = nut; self.cau = cau; self.loi = loi
+    func dat(_ nut: [String], _ cau: String, _ muc: Phim.Muc) {
+        self.nut = nut; self.cau = cau; self.muc = muc
         coChu = min(22, 22 * (bounds.width - 32) / chuVe(cau, 22, .bold, .black).size().width)   // câu dài thì chữ nhỏ lại vừa đủ 1 dòng
         setAccessibilityElement(true); setAccessibilityRole(.staticText); setAccessibilityLabel(nut.joined(separator: " + ") + ". " + cau)
         needsDisplay = true
     }
     override func draw(_ r: NSRect) {
         let o = NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: 13, yRadius: 13)
-        (loi ? Mau.nenDo : Mau.nenXanh).setFill(); o.fill()
-        (loi ? Mau.vienDo : Mau.vienXanh).setStroke(); o.lineWidth = 2; o.stroke()
+        let (nen, vien, mauChu) = muc == .duoc ? (Mau.nenXanh, Mau.vienXanh, Mau.chuXanh) : muc == .canhBao ? (Mau.nenVang, Mau.vienVang, Mau.chuVang) : (Mau.nenDo, Mau.vienDo, Mau.chuDo)
+        nen.setFill(); o.fill(); vien.setStroke(); o.lineWidth = 2; o.stroke()
         let mot = nut.count == 1, co: CGFloat = mot ? 48 : 38, cong: CGFloat = 62
         let rong = nut.map { max(mot ? 137 : 86, chuVe($0, co, .bold, .black).size().width + 68) }
         let tong = rong.reduce(0, +) + cong * CGFloat(max(0, nut.count - 1)), k = min(1, (bounds.width - 40) / max(1, tong)), cao = (mot ? 98 : 86) * k
@@ -55,7 +56,7 @@ final class KhungPhim: NSView {
             vePhim(NSRect(x: x, y: y - cao / 2, width: rong[i] * k, height: cao), chuVe(s, co * k, .bold, Mau.chu), k)
             x += rong[i] * k
         }
-        veGiua(chuVe(cau, coChu, .bold, loi ? Mau.chuDo : Mau.chuXanh), bounds.midX, 160)
+        veGiua(chuVe(cau, coChu, .bold, mauChu), bounds.midX, 160)
     }
     private func vePhim(_ o: NSRect, _ chu: NSAttributedString, _ k: CGFloat) {
         let bo = 17 * k, day = 6 * k
@@ -103,7 +104,7 @@ final class ChonPhim: NSObject, NSWindowDelegate {
             t.frame = NSRect(x: 16, y: y, width: 488, height: cao); v.addSubview(t)
         }
         nhan("Bấm phím bạn muốn dùng", 25, 44, 34, .bold, Mau.chu)
-        nhan("Bấm thẳng trên bàn phím, hoặc chọn nhanh bên dưới", 74, 28, 20, .regular, Mau.phu)
+        nhan("Phím nào cũng được, bấm thẳng trên bàn phím", 74, 28, 20, .regular, Mau.phu)
         v.addSubview(khung)
         nhan("Chọn nhanh", 337, 28, 20, .semibold, Mau.chu, giua: false)
         for (p, (x, rong)) in zip(Phim.GOI_Y, [(16, 114), (141, 126), (278, 110), (399, 106)]) {
@@ -118,16 +119,20 @@ final class ChonPhim: NSObject, NSWindowDelegate {
         (nutNhanh + [nutHuy, nutDung]).forEach { v.addSubview($0) }
     }
     private func xem(_ p: Phim) {
-        chon = p; let lyDo = p.lyDoTuChoi(heThong: may.heThong, haiLan: may.haiLan)
-        khung.dat(p.don.map { [$0.ten] } ?? p.nut, lyDo ?? p.cachBam, loi: lyDo != nil)   // phím đứng riêng ghi đủ "Option (Alt)": bàn phím Windows in chữ Alt
-        nutDung.isEnabled = lyDo == nil
-        for (nut, q) in zip(nutNhanh, Phim.GOI_Y) { nut.state = lyDo == nil && q == p ? .on : .off }
+        chon = p; let (muc, cau) = p.xet(heThong: may.heThong, haiLan: may.haiLan)
+        khung.dat(p.don.map { [$0.ten] } ?? p.nut, cau ?? p.cachBam, muc)   // phím đứng riêng ghi đủ "Option (Alt)": bàn phím Windows in chữ Alt
+        nutDung.isEnabled = muc != .tuChoi
+        for (nut, q) in zip(nutNhanh, Phim.GOI_Y) { nut.state = muc != .tuChoi && q == p ? .on : .off }
     }
     /// Nhận 1 sự kiện phím. Trả true = nuốt; Esc và Enter để đi tiếp vì là phím tắt của nút Huỷ và Dùng phím này.
     func nhan(_ loai: CGEventType, _ ev: CGEvent) -> Bool {
+        if loai == Phim.LOAI_NHAC {
+            guard let n = Phim.phimNhac(ev) else { return false }
+            if n.xuong && !n.lap { xem(bo.xuong(n.ma, ev.flags)) }; return true
+        }
         let ma = ev.getIntegerValueField(.keyboardEventKeycode)
         if loai == .flagsChanged { if let p = bo.doiCo(ma, ev.flags) { xem(p) }; return true }
-        if [Phim.ESC, 36, 76].contains(ma) && ev.flags.intersection(Phim.BON).isEmpty { return false }
+        if [Phim.ESC, 36].contains(ma) && ev.flags.intersection(Phim.BON).isEmpty { return false }
         if loai == .keyDown && ev.getIntegerValueField(.keyboardEventAutorepeat) == 0 { xem(bo.xuong(ma, ev.flags)) }
         return true
     }

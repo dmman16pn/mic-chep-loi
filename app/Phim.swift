@@ -1,8 +1,8 @@
-// Phím để nói: mô tả phím, tên hiện cho người dùng, luật nhận/từ chối, 2 bộ nhận phím (lúc đang dùng, lúc đang chọn), số đo bật nhầm.
+// Phím để nói: mô tả phím, tên hiện cho người dùng, luật nhận/cảnh báo/từ chối, 2 bộ nhận phím (lúc đang dùng, lúc đang chọn), số đo bật nhầm.
 // Thuần logic, không mở cửa sổ, không gửi phím -> test riêng được (tests/swift/main.swift).
 //   Phím bổ trợ bấm riêng (Shift, Option…): 2 lần để nói, 1 lần để dừng. Không nuốt, vì Shift + A, Option + ← … phải chạy như thường.
 //   Phím F và tổ hợp (Ctrl + Option + M): 1 lần để nói, 1 lần để dừng. Nuốt phím, để app đang mở không làm gì với phím đó.
-import Foundation
+import AppKit
 import Carbon
 
 struct Phim: Equatable {
@@ -24,8 +24,22 @@ struct Phim: Equatable {
         15: "R", 1: "S", 17: "T", 32: "U", 9: "V", 13: "W", 7: "X", 16: "Y", 6: "Z",
         29: "0", 18: "1", 19: "2", 20: "3", 21: "4", 23: "5", 22: "6", 26: "7", 28: "8", 25: "9", 27: "-", 24: "=", 33: "[", 30: "]", 42: "\\", 41: ";", 39: "'", 43: ",", 47: ".", 44: "/", 50: "`",
         49: "Space", 36: "Enter", 76: "Enter", 48: "Tab", 51: "Xoá lùi", 117: "Delete", 53: "Esc", 57: "Caps Lock", 71: "Num Lock",
+        160: "Mission Control", 131: "Launchpad", 176: "Micro (F5)", 177: "Tìm kiếm (F4)", 178: "Không làm phiền (F6)", 144: "Tăng độ sáng", 145: "Giảm độ sáng",
         123: "←", 124: "→", 125: "↓", 126: "↑", 115: "Home", 119: "End", 116: "Page Up", 121: "Page Down",
         82: "Số 0", 83: "Số 1", 84: "Số 2", 85: "Số 3", 86: "Số 4", 87: "Số 5", 88: "Số 6", 89: "Số 7", 91: "Số 8", 92: "Số 9", 65: "Số .", 67: "Số *", 69: "Số +", 75: "Số /", 78: "Số -"]
+    /// Phím âm lượng, độ sáng, nhạc (hàng phím F của bàn phím Apple khi không giữ fn): macOS gửi bằng sự kiện loại 14, không phải nhấn phím thường.
+    /// Ghi mã = NHAC + mã NX để đi chung đường với phím thường.
+    static let NHAC: Int64 = 1000, LOAI_NHAC = CGEventType(rawValue: 14)!
+    static let TEN_NHAC: [Int64: String] = [0: "Tăng âm lượng", 1: "Giảm âm lượng", 2: "Tăng độ sáng", 3: "Giảm độ sáng", 7: "Tắt tiếng", 14: "Đẩy đĩa", 16: "Phát nhạc", 17: "Bài kế", 18: "Bài trước",
+                                            19: "Tua tới", 20: "Tua lùi", 21: "Tăng sáng phím", 22: "Giảm sáng phím"]
+    static func phimNhac(_ ev: CGEvent) -> (ma: Int64, xuong: Bool, lap: Bool)? {
+        guard ev.type == LOAI_NHAC, let e = NSEvent(cgEvent: ev), e.subtype.rawValue == 8 else { return nil }   // 8 = phím; loại 14 còn dùng cho chuột, nguồn điện…
+        let nx = Int64(e.data1 >> 16 & 0xFFFF), tt = e.data1 >> 8 & 0xFF
+        return TEN_NHAC[nx] != nil && (tt == 0xA || tt == 0xB) ? (NHAC + nx, tt == 0xA, e.data1 & 1 != 0) : nil
+    }
+    /// Bàn phím Apple: bấm F8 / F9 không giữ fn thì ra Phát nhạc / Bài kế -> người chọn F8, F9 vẫn bấm được.
+    static let CUNG_PHIM: [Int64: Set<Int64>] = [100: [NHAC + 16], 101: [NHAC + 17, NHAC + 19]]
+    func khop(_ m: Int64) -> Bool { m == ma || Phim.CUNG_PHIM[ma]?.contains(m) == true }
     static let macDinh = Phim(ma: 56)
     static let PHU = Phim(ma: 49, boTro: [.maskControl, .maskAlternate])   // ⌃⌥Space: phím phụ cố định của app (main.swift dangKyPhimTat)
     static let GOI_Y = [macDinh, Phim(ma: 58), Phim(ma: 100), Phim(ma: 101)]
@@ -39,7 +53,7 @@ struct Phim: Equatable {
     /// Khác nil = phím bổ trợ bấm riêng (kiểu 2 lần / 1 lần).
     var don: BoTro? { Phim.BO_TRO.first { $0.trai == ma } }
     private var giuKem: [BoTro] { Phim.BO_TRO.filter { boTro.contains($0.co) } }
-    private var tenPhim: String { Phim.TEN[ma] ?? "Phím số \(ma)" }
+    private var tenPhim: String { Phim.TEN[ma] ?? Phim.TEN_NHAC[ma - Phim.NHAC] ?? "Phím số \(ma)" }
     /// Từng nút để vẽ: ["Ctrl", "Option", "M"].
     var nut: [String] { don.map { [$0.ngan] } ?? giuKem.map { $0.ngan } + [tenPhim] }
     var ten: String { don?.ten ?? nut.joined(separator: " + ") }
@@ -47,18 +61,19 @@ struct Phim: Equatable {
     var cachBam: String { don == nil ? "Bấm 1 lần để nói, bấm lần nữa để dừng" : "Bấm 2 lần để nói, 1 lần để dừng" }
     var cachNoi: String { don == nil ? "bấm \(tenNgan)" : "bấm \(tenNgan) 2 lần" }
 
-    /// nil = dùng được; khác nil = câu nói lý do cho người dùng.
-    func lyDoTuChoi(heThong: [Phim], haiLan: CGEventFlags) -> String? {
-        func tu(_ s: String) -> String { s + ". Hãy chọn phím khác." }
-        if let d = don { return haiLan.contains(d.co) ? tu("macOS đang dùng \(d.ngan) 2 lần") : nil }
-        if ma == Phim.CAPS { return tu("Caps Lock không dùng được") }
-        if ma == Phim.ESC { return tu("Esc dùng để huỷ lượt nói") }
-        if self == Phim.PHU { return tu("App đã dùng sẵn phím này") }   // xét trước macOS: macOS cũng khai phím này (đổi bộ gõ) nhưng app nhận trước
-        if heThong.contains(self) { return tu("macOS đang dùng phím này") }
-        if Phim.RIENG.contains(ma) { return nil }
-        if boTro.subtracting(.maskShift).isEmpty { return tu("Phím này cần để gõ chữ") }
-        if boTro == .maskCommand || boTro == .maskControl { return tu("Các app đang dùng phím này") }   // ⌘C chép, ⌘V dán, ⌃C dừng lệnh…
-        return nil
+    enum Muc { case duoc, canhBao, tuChoi }
+    /// Phím nào người dùng thích cũng cho chọn; có hệ quả thì cảnh báo để tự quyết. Chỉ từ chối phím chắc chắn không chạy được. cau = nil khi dùng được ngay.
+    func xet(heThong: [Phim], haiLan: CGEventFlags) -> (muc: Muc, cau: String?) {
+        if let d = don { return haiLan.contains(d.co) ? (.canhBao, "Dùng được, nhưng macOS cũng chạy khi bấm 2 lần.") : (.duoc, nil) }   // phím bổ trợ không nuốt được
+        if ma == Phim.CAPS { return (.tuChoi, "Caps Lock không dùng được. Hãy chọn phím khác.") }
+        if ma == Phim.ESC { return (.tuChoi, "Esc dùng để huỷ lượt nói. Hãy chọn phím khác.") }
+        if self == Phim.PHU { return (.tuChoi, "App đã dùng sẵn phím này. Hãy chọn phím khác.") }   // macOS cũng khai phím này (đổi bộ gõ) nhưng app nhận trước
+        if ma >= Phim.NHAC { return (.canhBao, "Dùng được, nhưng phím này thôi việc cũ.") }
+        if heThong.contains(self) { return (.canhBao, "Dùng được, nhưng macOS sẽ mất phím tắt này.") }
+        if Phim.RIENG.contains(ma) { return (.duoc, nil) }
+        if boTro.subtracting(.maskShift).isEmpty { return (.canhBao, "Dùng được, nhưng sẽ không gõ được phím này.") }
+        if boTro == .maskCommand || boTro == .maskControl { return (.canhBao, "Dùng được, nhưng các app mất phím tắt này.") }   // ⌘C chép, ⌃C dừng lệnh…
+        return (.duoc, nil)
     }
 
     // ---------- phím macOS trên máy này đang chiếm ----------
@@ -110,7 +125,7 @@ struct BoPhim {
         bo.phimKhac()
         if lap { return (.khong, dangNuot.contains(ma)) }   // giữ phím: các lần lặp đi theo lần nhấn đầu
         dangNuot.remove(ma)
-        let viec: Viec = dangGhi && ma == Phim.ESC ? .huy : bat && phim.don == nil && ma == phim.ma && co.intersection(Phim.BON) == phim.boTro ? .bam : .khong
+        let viec: Viec = dangGhi && ma == Phim.ESC ? .huy : bat && phim.don == nil && phim.khop(ma) && co.intersection(Phim.BON) == phim.boTro ? .bam : .khong
         if viec != .khong { dangNuot.insert(ma) }
         return (viec, viec != .khong)
     }
@@ -138,7 +153,7 @@ extension Loi {
         guard let o = cauHinh()["phim"] as? [String: Any], let ma = o["ma"] as? Int else { return .macDinh }
         let kem = o["bo_tro"] as? [String] ?? []
         let p = Phim(ma: Int64(ma), boTro: Phim.BO_TRO.filter { kem.contains($0.ngan.lowercased()) }.reduce(into: []) { $0.formUnion($1.co) })
-        return p.lyDoTuChoi(heThong: [], haiLan: []) == nil ? p : .macDinh   // tệp bị sửa thành phím gõ chữ thì không nhận, kẻo gõ không ra chữ
+        return (0..<256).contains(ma) || Phim.TEN_NHAC[p.ma - Phim.NHAC] != nil ? (p.xet(heThong: [], haiLan: []).muc == .tuChoi ? .macDinh : p) : .macDinh   // tệp hỏng -> Shift
     }
     static func datPhimNoi(_ p: Phim) {
         var c = cauHinh()

@@ -66,16 +66,16 @@ Gõ chữ hoa bằng Shift (Shift + chữ), giữ Shift lâu, Shift + bấm chu�
 
 ### Đổi phím để nói (macOS)
 
-Bấm icon micro › **Phím để nói** › chọn nhanh Shift, Option (Alt), F8, F9, hoặc **Phím khác…** rồi bấm thẳng phím bạn muốn trên bàn phím.
+Bấm icon micro › **Phím để nói** › **Bấm phím bạn thích…** rồi bấm thẳng phím đó trên bàn phím, hoặc chọn nhanh Shift, Option (Alt), F8, F9.
 
 | Loại phím | Cách dùng |
 |---|---|
 | Phím bổ trợ đứng riêng: Shift, Option (Alt), Control (Ctrl), Command (phím Windows), Fn | Bấm **2 lần** để nói, **1 lần** để dừng. Trái hay phải đều được |
-| Phím F1–F20, Print Screen, Menu… | Bấm **1 lần** để nói, bấm lần nữa để dừng |
+| Phím thường: F1–F20, chữ, số, Space, âm lượng, phát nhạc… | Bấm **1 lần** để nói, bấm lần nữa để dừng |
 | Tổ hợp, vd `Ctrl + Option + M`, `Option + Space` | Bấm **1 lần** để nói, bấm lần nữa để dừng |
 
-- App không nhận phím dùng để gõ chữ, `⌘C`/`⌃C`… (các app đang dùng), `Esc` (huỷ lượt nói) và phím macOS trên máy bạn đang dùng, vd `⌃Space` đổi bộ gõ, `F11`, hoặc `Control` khi *Đọc chính tả* của macOS đang bật kiểu bấm Control 2 lần. Tắt phím đó trong *Cài đặt hệ thống › Bàn phím* thì app nhận.
-- Bàn phím Apple: hàng F mặc định là phím độ sáng, âm lượng… nên phải giữ `fn` khi bấm (hoặc bật *Dùng F1, F2… làm phím chức năng chuẩn*).
+- **Phím nào cũng chọn được**, kể cả phím chữ, phím âm lượng, độ sáng, phát nhạc. Phím có hệ quả thì cửa sổ hiện cảnh báo vàng để bạn tự quyết, vd chọn `A` thì không gõ được chữ A nữa. Chỉ 3 phím không dùng được: `Esc` (huỷ lượt nói), `Caps Lock` và `⌃⌥Space` (app đã dùng sẵn).
+- Bàn phím Apple: đã chọn F8 hoặc F9 thì bấm thẳng phím đó là được, không cần giữ `fn`. Phím `Fn`/🌐 dùng được nhưng macOS vẫn đổi bộ gõ hay mở emoji theo.
 - *Tắt phím, chỉ bấm icon* để tạm thôi dùng phím; chọn lại một phím bất kỳ là bật lại.
 
 ## Tự học từ của bạn (vòng phản hồi)

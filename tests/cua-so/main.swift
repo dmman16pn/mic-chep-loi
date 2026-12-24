@@ -48,11 +48,18 @@ ok("bấm Option rồi nhả -> chọn Option; bấm nút nhanh Shift -> về Sh
     let c = mo(F8); cham(c, 61, OPT); try kiem(c.chon == OPTION && dangSang(c) == ["Option (Alt)"]); chup(c, "option")
     c.nutNhanh[0].performClick(nil); try kiem(c.chon == .macDinh && dangSang(c) == ["Shift"]); try kiem(daChon.isEmpty)
 }
-ok("phím macOS đang dùng: báo đỏ, không cho bấm Dùng phím này, chọn phím khác thì dùng lại được") {
-    let c = mo(); bam(c, 49, CTRL); try kiem(c.khung.loi && !c.nutDung.isEnabled && dangSang(c).isEmpty); chup(c, "bi-tu-choi")
+ok("phím bất kỳ (chữ A, Ctrl + Space, Ctrl đứng riêng): cảnh báo vàng nhưng vẫn dùng được") {
+    let c = mo(); bam(c, 49, CTRL); try kiem(c.khung.muc == .canhBao && c.nutDung.isEnabled); cham(c, 59, CTRL); try kiem(c.khung.muc == .canhBao && c.nutDung.isEnabled)
+    bam(c, 0); try kiem(c.khung.muc == .canhBao && c.chon == Phim(ma: 0)); chup(c, "canh-bao"); c.nutDung.performClick(nil); try kiem(daChon == [Phim(ma: 0)], "\(daChon)")
+}
+ok("phím không thể dùng: báo đỏ, khoá nút, bấm phím khác thì dùng lại được") {
+    let c = mo(); bam(c, 49, [CTRL, OPT]); try kiem(c.khung.muc == .tuChoi && !c.nutDung.isEnabled && dangSang(c).isEmpty); chup(c, "bi-tu-choi")
     c.nutDung.performClick(nil); try kiem(daChon.isEmpty)
-    cham(c, 59, CTRL); try kiem(c.khung.loi && !c.nutDung.isEnabled)
-    bam(c, 100, FN); try kiem(!c.khung.loi && c.nutDung.isEnabled && c.chon == F8)
+    bam(c, 100, FN); try kiem(c.khung.muc == .duoc && c.nutDung.isEnabled && c.chon == F8)
+}
+ok("phím âm lượng / phát nhạc: nhận được và nuốt, sự kiện hệ thống khác thì để yên") {
+    func nx(_ kieu: Int16) -> CGEvent { NSEvent.otherEvent(with: .systemDefined, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, subtype: kieu, data1: 16 << 16 | 0xA << 8, data2: -1)!.cgEvent! }
+    let c = mo(); try kiem(!c.nhan(Phim.LOAI_NHAC, nx(7)) && c.chon == .macDinh); try kiem(c.nhan(Phim.LOAI_NHAC, nx(8)) && c.chon == Phim(ma: Phim.NHAC + 16)); chup(c, "phat-nhac")
 }
 ok("đang chọn thì nuốt mọi phím, trừ Esc và Enter để dành cho nút Huỷ và Dùng phím này") {
     let c = mo(F8)
@@ -65,7 +72,7 @@ ok("Huỷ: đóng lại, không đổi phím") {
 }
 ok("mọi câu lý do đều nằm gọn trong khung với chữ từ 16pt") {
     let c = mo()
-    for p in [Phim(ma: 0), Phim(ma: 8, boTro: .maskCommand), Phim(ma: 49, boTro: CTRL), Phim(ma: 59), Phim(ma: 57), Phim(ma: 49, boTro: [CTRL, OPT]), F8, OPTION] {
+    for p in [Phim(ma: 0), Phim(ma: 8, boTro: .maskCommand), Phim(ma: 49, boTro: CTRL), Phim(ma: 59), Phim(ma: 57), Phim(ma: 53, boTro: CTRL), Phim(ma: 49, boTro: [CTRL, OPT]), F8, OPTION] {
         if p.don != nil { cham(c, p.ma, p.don!.co) } else if p.ma == Phim.CAPS { _ = c.nhan(.flagsChanged, suKien(.flagsChanged, 57, .maskAlphaShift)) } else { bam(c, p.ma, p.boTro) }
         try kiem(c.chon == p, "\(c.chon.ten) khác \(p.ten)"); try kiem(c.khung.coChu >= 16, "\(c.khung.cau): \(c.khung.coChu)")
     }

@@ -1,4 +1,4 @@
-// Mic Chép Lời 2.3 — nói thành chữ, dán vào đúng chỗ con trỏ.
+// Mic Chép Lời 2.4 — nói thành chữ, dán vào đúng chỗ con trỏ.
 // Bắt đầu: bấm Shift 2 lần (hoặc ⌃⌥Space) -> ô micro hiện cạnh con trỏ. Bấm icon = menu chọn bộ máy (Claude / ChatGPT) và đổi phím để nói.
 // Dừng: bấm Shift 1 lần (hoặc bấm icon / ⌃⌥Space). Esc = huỷ. Chép lời ~1s qua micro Claude hoặc ChatGPT rồi tự dán.
 // Shift là phím mặc định; người dùng đổi được sang phím khác (Phim.swift: luật + bộ nhận phím, ChonPhim.swift: cửa sổ chọn).
@@ -234,7 +234,7 @@ final class App: NSObject, NSApplicationDelegate {
     func thuBatPhim() {
         defer { ghiChanDoan() }
         guard tap == nil, AXIsProcessTrusted() else { return }
-        let mask = CGEventMask(1 << CGEventType.keyDown.rawValue) | CGEventMask(1 << CGEventType.keyUp.rawValue) | CGEventMask(1 << CGEventType.flagsChanged.rawValue)
+        let mask = CGEventMask(1 << CGEventType.keyDown.rawValue) | CGEventMask(1 << CGEventType.keyUp.rawValue) | CGEventMask(1 << CGEventType.flagsChanged.rawValue) | CGEventMask(1 << Phim.LOAI_NHAC.rawValue)
         tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap, eventsOfInterest: mask, callback: { _, type, ev, u in
             let me = Unmanaged<App>.fromOpaque(u!).takeUnretainedValue()
             return me.xuLyPhim(type, ev)
@@ -259,8 +259,14 @@ final class App: NSObject, NSApplicationDelegate {
         if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput { if let t = tap { CGEvent.tapEnable(tap: t, enable: true) }; return Unmanaged.passUnretained(ev) }
         if ev.getIntegerValueField(.eventSourceUserData) == DAU_APP || dangTamTat { return Unmanaged.passUnretained(ev) }
         if chonPhim.dangNghe { return chonPhim.nhan(type, ev) ? nil : Unmanaged.passUnretained(ev) }   // đang mở cửa sổ chọn phím
-        let ma = ev.getIntegerValueField(.keyboardEventKeycode)
         var viec = BoPhim.Viec.khong, nuot = false
+        if type == Phim.LOAI_NHAC {   // phím âm lượng, độ sáng, nhạc
+            guard let n = Phim.phimNhac(ev) else { return Unmanaged.passUnretained(ev) }
+            if n.xuong { (viec, nuot) = boPhim.xuong(n.ma, ev.flags, lap: n.lap, dangGhi: tt == .ghi) } else { nuot = boPhim.len(n.ma) }
+            if viec != .khong { DispatchQueue.main.async { self.lam(viec) } }
+            return nuot ? nil : Unmanaged.passUnretained(ev)
+        }
+        let ma = ev.getIntegerValueField(.keyboardEventKeycode)
         switch type {
         case .flagsChanged: viec = boPhim.doiCo(ma, ev.flags, t: ProcessInfo.processInfo.systemUptime, chuot: soLanBamChuot())
         case .keyUp: nuot = boPhim.len(ma)
@@ -476,11 +482,11 @@ final class App: NSObject, NSApplicationDelegate {
         func muc(_ t: String, _ s: Selector, on: Bool = false, _ p: Phim? = nil) {
             let i = NSMenuItem(title: t, action: s, keyEquivalent: ""); i.target = self; i.state = on ? .on : .off; i.representedObject = p; m.addItem(i)
         }
-        for p in Phim.GOI_Y + (Phim.GOI_Y.contains(phim) ? [] : [phim]) where p == phim || p.lyDoTuChoi(heThong: may.heThong, haiLan: may.haiLan) == nil {
+        muc("Bấm phím bạn thích…", #selector(moChonPhim)); m.addItem(.separator())
+        for p in Phim.GOI_Y + (Phim.GOI_Y.contains(phim) ? [] : [phim]) where p == phim || p.xet(heThong: may.heThong, haiLan: may.haiLan).muc == .duoc {
             muc("\(p.ten):  \(p.cachBam.lowercased())", #selector(chonPhimNhanh(_:)), on: boPhim.bat && p == phim, p)
         }
         m.addItem(.separator())
-        muc("Phím khác…", #selector(moChonPhim))
         muc("Tắt phím, chỉ bấm icon", #selector(tatPhim), on: !boPhim.bat)
         return m
     }
