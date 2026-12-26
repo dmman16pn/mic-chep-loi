@@ -275,7 +275,7 @@ namespace MicChepLoi
         {
             try { Loi.GhiJson(Path.Combine(Loi.ThuMuc, "chan-doan-app.json"), new Dictionary<string, object> { { "t", Loi.Iso() }, { "ban", Loi.PhienBan }, { "nghe_phim", hook != IntPtr.Zero }, { "phim", bo.P.Ten }, { "phim_cuoi", lanPhimCuoi }, { "token_claude", Loi.CoMay(May.Claude) }, { "dang_nhap", Loi.DaDangNhap }, { "codex", Loi.TimCodex() ?? "" }, { "may", "windows" } }); } catch { }
         }
-        void HienCaiDat() { if (caiDat == null || caiDat.IsDisposed) caiDat = new CaiDat(this); caiDat.Show(); caiDat.Activate(); }
+        void HienCaiDat() { if (caiDat == null || caiDat.IsDisposed) caiDat = new CaiDat(this); caiDat.Show(); if (caiDat.WindowState == FormWindowState.Minimized) caiDat.WindowState = FormWindowState.Normal; caiDat.TopMost = true; caiDat.TopMost = false; caiDat.Activate(); }   // bật rồi tắt TopMost: Windows không cho Activate thì cửa sổ vẫn nổi lên trên
         void CapNhatCaiDat(Action<CaiDat> f) { if (caiDat != null && !caiDat.IsDisposed) { f(caiDat); caiDat.CapNhat(); } }
 
         // ----- phím -----
