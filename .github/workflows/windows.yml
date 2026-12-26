@@ -1,0 +1,60 @@
+name: Windows
+on:
+  push:
+    paths: ['win/**', 'tests/win/**', 'tests/may-chu-gia.py', '.github/workflows/windows.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - name: Micro + loa ảo
+        uses: LABSN/sound-ci-helpers@v1
+      - name: Cài bằng cai-dat.bat (đường dẫn có dấu cách)
+        shell: cmd
+        env: { MIC_KHONG_DUNG: 1 }
+        run: |
+          xcopy /e /i /q win "%RUNNER_TEMP%\thu muc cai\win"
+          call "%RUNNER_TEMP%\thu muc cai\win\cai-dat.bat" || exit /b 1
+          ping -n 4 127.0.0.1 >nul
+          tasklist /fi "imagename eq MicChepLoi.exe" | find "MicChepLoi" || exit /b 1
+          echo == Cai de len khi app dang chay
+          call "%RUNNER_TEMP%\thu muc cai\win\cai-dat.bat" || exit /b 1
+          if not exist "%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\Mic Chep Loi.lnk" exit /b 1
+          ping -n 4 127.0.0.1 >nul
+          taskkill /im MicChepLoi.exe /f
+      - name: Cài Codex + Claude Code bằng đúng lệnh trong app
+        shell: powershell
+        run: |
+          $loi = Get-Content win\Loi.cs -Raw -Encoding UTF8
+          foreach ($t in 'LenhCaiCodex', 'LenhCaiClaude') {
+            $lenh = [regex]::Match($loi, "const string $t = `"(.+?)`";").Groups[1].Value; if (-not $lenh) { throw "Không thấy $t" }
+            powershell.exe -NoProfile -ExecutionPolicy Bypass -EncodedCommand ([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($lenh)))
+            if ($LASTEXITCODE) { throw "$t lỗi" }
+          }
+      - name: Test
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests\win\chay-test.ps1 -That -App -Anh "$env:RUNNER_TEMP\anh"; exit $LASTEXITCODE
+      - name: claude setup-token chạy được khi máy không có Git
+        shell: powershell
+        run: |
+          Rename-Item 'C:\Program Files\Git' Git-an -ErrorAction SilentlyContinue
+          $env:PATH = "$env:WINDIR\System32;$env:WINDIR\System32\WindowsPowerShell\v1.0"
+          $p = Start-Process "$env:USERPROFILE\.local\bin\claude.exe" setup-token -PassThru
+          Start-Sleep 12; if ($p.HasExited) { Write-Host "Thoát sớm, mã $($p.ExitCode)" } else { Write-Host 'Đang chờ đăng nhập (đúng)' }
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $r = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $b = New-Object Drawing.Bitmap $r.Width, $r.Height
+          [Drawing.Graphics]::FromImage($b).CopyFromScreen(0, 0, 0, 0, $r.Size); $b.Save("$env:RUNNER_TEMP\anh\6-setup-token.png")
+          if (-not $p.HasExited) { Stop-Process $p.Id -Force }
+          exit 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: 'anh-${{ matrix.os }}', path: '${{ runner.temp }}/anh', retention-days: 3 }
