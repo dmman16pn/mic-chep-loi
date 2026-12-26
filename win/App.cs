@@ -650,6 +650,7 @@ namespace MicChepLoi
             if (!moi) { goi.Set(); return; }   // đang chạy rồi: gọi bản đó hiện cửa sổ cài đặt
             try { W.SetProcessDPIAware(); } catch { }
             using (var g = Graphics.FromHwnd(IntPtr.Zero)) Ve.S = g.DpiX / 96f;
+            float tl; if (NhanTiLe(out tl)) Ve.S = tl;
             Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException); Application.ThreadException += (s, e) => GhiLoiApp(e.Exception);   // lỗi lẻ ở giao diện: ghi lại, app chạy tiếp
             var luc = Stopwatch.StartNew();
@@ -658,6 +659,7 @@ namespace MicChepLoi
             var nghe = new Thread(() => { while (goi.WaitOne()) app.MoLai(); }); nghe.IsBackground = true; nghe.Start();
             Application.Run(app); GC.KeepAlive(khoa);
         }
+        static bool NhanTiLe(out float v) { return float.TryParse(Environment.GetEnvironmentVariable("MIC_TI_LE") ?? "", System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out v) && v >= 1 && v <= 4; }   // chỉ để test màn hình 150%
         static int DongLenh(string[] a)
         {
             W.AttachConsole(-1); try { Console.OutputEncoding = new UTF8Encoding(false); } catch { }

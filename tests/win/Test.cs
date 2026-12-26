@@ -13,6 +13,7 @@ using System.Net;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
+using System.Windows.Automation;
 using System.Windows.Forms;
 using MicChepLoi;
 
@@ -153,6 +154,20 @@ static class Test
     static void Phim1(params byte[] vk) { foreach (var v in vk) keybd_event(v, 0, 0, UIntPtr.Zero); Cho(60); foreach (var v in vk.Reverse()) keybd_event(v, 0, 2, UIntPtr.Zero); Cho(60); }
     static void Cho(int ms) { var s = Stopwatch.StartNew(); while (s.ElapsedMilliseconds < ms) { Application.DoEvents(); Thread.Sleep(10); } }
     static bool ChoDen(Func<bool> f, int ms) { var s = Stopwatch.StartNew(); while (s.ElapsedMilliseconds < ms) { if (f()) return true; Cho(50); } return f(); }
+    static void Bam(int x, int y) { SetCursorPos(x, y); Cho(150); mouse_event(2, 0, 0, 0, UIntPtr.Zero); mouse_event(4, 0, 0, 0, UIntPtr.Zero); Cho(700); }
+    /// Bấm vào mục menu / nút của app theo tên (bắt đầu bằng).
+    static void BamMuc(int pid, string ten)
+    {
+        for (int i = 0; i < 20; i++)
+        {
+            foreach (AutomationElement cs in AutomationElement.RootElement.FindAll(TreeScope.Children, new PropertyCondition(AutomationElement.ProcessIdProperty, pid)))
+                foreach (AutomationElement x in cs.FindAll(TreeScope.Descendants, Condition.TrueCondition))
+                    if (x.Current.Name.StartsWith(ten)) { var r = x.Current.BoundingRectangle; if (r.Width > 0 && !r.IsEmpty) { Bam((int)(r.X + Math.Min(40, r.Width / 2)), (int)(r.Y + r.Height / 2)); return; } }
+            Cho(200);
+        }
+        throw new Exception("không thấy mục: " + ten);
+    }
+    static void MoMenu() { var m = Screen.PrimaryScreen.WorkingArea; Bam(m.Right - 100, m.Bottom - 164); }
     static string dirAnh; static void Chup(string ten) { try { var r = Screen.PrimaryScreen.Bounds; using (var b = new Bitmap(r.Width, r.Height)) { using (var g = Graphics.FromImage(b)) g.CopyFromScreen(0, 0, 0, 0, r.Size); b.Save(Path.Combine(dirAnh, ten + ".png"), ImageFormat.Png); } } catch (Exception e) { Console.WriteLine("      không chụp được: " + e.Message); } }
 
     static void AppThat(string exe, string anh)
@@ -160,7 +175,7 @@ static class Test
         dirAnh = anh; Dat("MIC_NHAN_PHIM_GIA", "1"); string cd = Path.Combine(Loi.ThuMuc, "chan-doan-app.json"); File.Delete(cd); File.Delete(Loi.FLuot);
         var f = new Form { Text = "O nhap thu", Size = new Size(620, 260), StartPosition = FormStartPosition.Manual, Location = new Point(40, 300) }; var o = new TextBox { Multiline = true, Dock = DockStyle.Fill, Font = new Font("Segoe UI", 14) }; f.Controls.Add(o); f.Show();
         Action truoc = () => { SetForegroundWindow(f.Handle); f.Activate(); o.Focus(); Cho(300); };
-        Dat("MIC_CLAUDE_TOKEN", ""); var p = Process.Start(exe);
+        Dat("MIC_CLAUDE_TOKEN", ""); Dat("MIC_TI_LE", "1.5"); var p = Process.Start(exe); Dat("MIC_TI_LE", null);
         Ok("app mở, nghe được phím, chưa đăng nhập thì hiện cửa sổ cài đặt", () => { Kiem(ChoDen(() => File.Exists(cd), 15000), "app không lên"); Kiem(true.Equals(Loi.DocJson(cd)["nghe_phim"]), "không gắn được bộ nghe phím"); Cho(1500); Chup("1-cai-dat"); });
         p.Kill(); p.WaitForExit(); Dat("MIC_CLAUDE_TOKEN", "ctk"); File.Delete(cd); File.WriteAllText(Loi.FLuot, "{\"ok\":true}\n"); p = Process.Start(exe); ChoDen(() => File.Exists(cd), 15000); Cho(1000);
         var nhac = new System.Media.SoundPlayer(Env("MIC_WAV_PHAT")); nhac.PlayLooping();
@@ -171,7 +186,17 @@ static class Test
         });
         Ok("Ctrl+Alt+Space -> nói -> bấm lại -> chữ vào ô nhập", () => { o.Clear(); truoc(); Phim1(0xA2, 0xA4, 0x20); Cho(2000); Phim1(0xA2, 0xA4, 0x20); Kiem(ChoDen(() => o.Text.Length > 0, 12000), File.ReadAllLines(Loi.FLuot).Last()); Kiem(o.Text == "kiều my ơi, gọi shin su", o.Text); });
         Ok("Esc huỷ lượt nói, không gõ gì", () => { Cho(2500); o.Clear(); truoc(); int cu = File.ReadAllLines(Loi.FLuot).Length; Phim1(0xA0); Phim1(0xA0); Cho(1500); Phim1(0x1B); Cho(2000); Kiem(o.Text == "" && File.ReadAllLines(Loi.FLuot).Length == cu, o.Text); });
-        nhac.Stop();
+        Ok("đổi phím sang F8 bằng cửa sổ chọn phím, rồi F8 -> nói -> F8 -> chữ vào ô nhập", () =>
+        {
+            truoc(); MoMenu(); BamMuc(p.Id, "Phím để nói"); BamMuc(p.Id, "Bấm phím bạn thích"); Phim1(0x77); Cho(500); Chup("6-chon-phim"); BamMuc(p.Id, "Dùng phím này"); Kiem(Phim.DaChon().Ten == "F8", Phim.DaChon().Ten);
+            Cho(2500); o.Clear(); truoc(); Phim1(0x77); Cho(2000); Phim1(0x77); Kiem(ChoDen(() => o.Text.Length > 0, 12000), File.ReadAllLines(Loi.FLuot).Last()); Kiem(o.Text == "kiều my ơi, gọi shin su", o.Text);
+        });
+        Ok("dạy từ qua hộp thoại, lượt sau tự sửa", () =>
+        {
+            Cho(2000); truoc(); MoMenu(); BamMuc(p.Id, "Dạy từ"); Cho(500); Clipboard.SetText("shin su -> Shin Su"); Phim1(0xA2, 0x56); Cho(300); Chup("7-day-tu"); Phim1(0x0D); Cho(500); Kiem(Loi.DocSo().Count == 1, "sổ: " + Loi.DocSo().Count);
+            Cho(2000); o.Clear(); truoc(); Phim1(0x77); Cho(2000); Phim1(0x77); ChoDen(() => o.Text.Length > 0, 12000); Kiem(o.Text == "kiều my ơi, gọi Shin Su", o.Text);
+        });
+        nhac.Stop(); Cho(2500);
         Ok("bấm icon mở menu, bấm ra ngoài thì menu đóng và con trỏ về ô nhập", () =>
         {
             truoc(); var m = Screen.PrimaryScreen.WorkingArea; string[] vt = File.Exists(Path.Combine(Loi.ThuMuc, "vi-tri.txt")) ? null : new string[0]; Kiem(vt != null, "vị trí icon đã đổi"); float s = 1; using (var g = Graphics.FromHwnd(IntPtr.Zero)) s = g.DpiX / 96f;

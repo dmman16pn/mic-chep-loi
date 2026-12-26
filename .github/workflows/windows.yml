@@ -43,18 +43,19 @@ jobs:
       - name: Test
         shell: powershell
         run: powershell -NoProfile -ExecutionPolicy Bypass -File tests\win\chay-test.ps1 -That -App -Anh "$env:RUNNER_TEMP\anh"; exit $LASTEXITCODE
-      - name: claude setup-token chạy được khi máy không có Git
+      - name: claude setup-token khi máy không có Git (chỉ chụp ảnh)
         shell: powershell
         run: |
-          Rename-Item 'C:\Program Files\Git' Git-an -ErrorAction SilentlyContinue
-          $env:PATH = "$env:WINDIR\System32;$env:WINDIR\System32\WindowsPowerShell\v1.0"
-          $p = Start-Process "$env:USERPROFILE\.local\bin\claude.exe" setup-token -PassThru
-          Start-Sleep 12; if ($p.HasExited) { Write-Host "Thoát sớm, mã $($p.ExitCode)" } else { Write-Host 'Đang chờ đăng nhập (đúng)' }
+          Rename-Item 'C:\Program Files\Git' Git-an
+          $cu = $env:PATH; $env:PATH = "$env:WINDIR\System32;$env:WINDIR\System32\WindowsPowerShell\v1.0"
+          $c = Start-Process powershell.exe "-NoProfile -NoExit -Command mode con cols=150 lines=45; & '$env:USERPROFILE\.local\bin\claude.exe' setup-token" -PassThru
+          Start-Sleep 15
+          $chay = Get-Process claude -ErrorAction SilentlyContinue; Write-Host "      claude setup-token dang cho dang nhap: $([bool]$chay)"
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           $r = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $b = New-Object Drawing.Bitmap $r.Width, $r.Height
-          [Drawing.Graphics]::FromImage($b).CopyFromScreen(0, 0, 0, 0, $r.Size); $b.Save("$env:RUNNER_TEMP\anh\6-setup-token.png")
-          if (-not $p.HasExited) { Stop-Process $p.Id -Force }
-          exit 0
+          [Drawing.Graphics]::FromImage($b).CopyFromScreen(0, 0, 0, 0, $r.Size); $b.Save("$env:RUNNER_TEMP\anh\8-setup-token.png")
+          $chay | Stop-Process -Force; Stop-Process $c.Id -Force; $env:PATH = $cu; Rename-Item 'C:\Program Files\Git-an' Git
+          if (-not $chay) { exit 1 }
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'anh-${{ matrix.os }}', path: '${{ runner.temp }}/anh', retention-days: 3 }

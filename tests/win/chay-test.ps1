@@ -8,7 +8,7 @@ $goc = (Resolve-Path "$PSScriptRoot\..\..").Path
 $T = Join-Path $env:TEMP ('mic-test-' + [guid]::NewGuid().ToString('N')); New-Item -ItemType Directory $T, $Anh -Force | Out-Null
 $net = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"
 $nguon = 'Loi', 'Claude', 'GhiAm', 'Phim' | ForEach-Object { "$goc\win\$_.cs" }
-& "$net\csc.exe" /nologo /codepage:65001 /out:"$T\test.exe" /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Core.dll $nguon "$PSScriptRoot\Test.cs"
+& "$net\csc.exe" /nologo /codepage:65001 /out:"$T\test.exe" /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.Core.dll /r:"$net\WPF\UIAutomationClient.dll" /r:"$net\WPF\UIAutomationTypes.dll" /r:"$net\WPF\WindowsBase.dll" $nguon "$PSScriptRoot\Test.cs"
 if ($LASTEXITCODE) { throw 'Biên dịch test lỗi' }
 $py = (Get-Command python).Source
 $srv = Start-Process $py -ArgumentList "`"$goc\tests\may-chu-gia.py`"" -RedirectStandardOutput "$T\port" -NoNewWindow -PassThru
