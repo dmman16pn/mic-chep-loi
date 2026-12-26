@@ -1,4 +1,4 @@
-# Test bản Windows: máy chủ giả + Codex giả, dữ liệu ở thư mục tạm (không đụng dữ liệu thật).
+﻿# Test bản Windows: máy chủ giả + Codex giả, dữ liệu ở thư mục tạm (không đụng dữ liệu thật).
 #   powershell -ExecutionPolicy Bypass -File tests\win\chay-test.ps1            -> lõi
 #   ... -That   thêm phép gọi cổng thật bằng token sai + Codex/Claude Code thật đã cài
 #   ... -App    thêm phép chạy app thật (tự bấm phím, cần micro và loa)

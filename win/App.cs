@@ -605,10 +605,7 @@ namespace MicChepLoi
             try
             {
                 if (File.Exists(LnkKhoiDong)) { File.Delete(LnkKhoiDong); return; }
-                var t = Type.GetTypeFromProgID("WScript.Shell"); object sh = Activator.CreateInstance(t);
-                object lnk = t.InvokeMember("CreateShortcut", System.Reflection.BindingFlags.InvokeMethod, null, sh, new object[] { LnkKhoiDong });
-                lnk.GetType().InvokeMember("TargetPath", System.Reflection.BindingFlags.SetProperty, null, lnk, new object[] { Application.ExecutablePath });
-                lnk.GetType().InvokeMember("Save", System.Reflection.BindingFlags.InvokeMethod, null, lnk, null);
+                CaiMay.TaoLnk(LnkKhoiDong);
             }
             catch (Exception e) { Hoi.Bao("Không đặt được", e.Message); }
         }
@@ -645,6 +642,13 @@ namespace MicChepLoi
         [STAThread]
         static void Main(string[] args)
         {
+            if (args.Length > 0 && args[0] == "--cai") { string l = CaiMay.CaiVaMo(); if (l != null) GhiLoiApp("cài: " + l); Environment.ExitCode = l == null ? 0 : 1; return; }
+            if (args.Length > 0 && args[0] == "--go") { CaiMay.Go(); return; }
+            if (args.Length == 0 && !CaiMay.DangOBanCai)   // bấm đúp tệp vừa nhận: tự cài rồi mở bản đã cài
+            {
+                string l = CaiMay.CaiVaMo(); if (l == null) return;
+                GhiLoiApp("cài: " + l);   // không cài được (máy bị khoá quyền ghi…): chạy luôn tại chỗ
+            }
             if (args.Length > 0 && args[0].StartsWith("--")) { Environment.ExitCode = DongLenh(args); return; }
             bool moi; var khoa = new Mutex(true, "MicChepLoi-1-ban", out moi); var goi = new EventWaitHandle(false, EventResetMode.AutoReset, "MicChepLoi-mo-lai");
             if (!moi) { goi.Set(); return; }   // đang chạy rồi: gọi bản đó hiện cửa sổ cài đặt

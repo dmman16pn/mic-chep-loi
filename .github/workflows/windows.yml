@@ -18,6 +18,11 @@ jobs:
         with: { persist-credentials: false }
       - name: Micro + loa ảo
         uses: LABSN/sound-ci-helpers@v1
+      - name: Đóng gói 1 tệp
+        shell: cmd
+        run: mkdir "%RUNNER_TEMP%\goi" && call win\cai-dat.bat "%RUNNER_TEMP%\goi\MicChepLoi.exe" && dir "%RUNNER_TEMP%\goi"
+      - uses: actions/upload-artifact@v4
+        with: { name: 'goi-${{ matrix.os }}', path: '${{ runner.temp }}/goi/MicChepLoi.exe', retention-days: 14 }
       - name: Cài bằng cai-dat.bat (đường dẫn có dấu cách)
         shell: cmd
         env: { MIC_KHONG_DUNG: 1 }
@@ -37,7 +42,7 @@ jobs:
           $loi = Get-Content win\Loi.cs -Raw -Encoding UTF8
           foreach ($t in 'LenhCaiCodex', 'LenhCaiClaude') {
             $lenh = [regex]::Match($loi, "const string $t = `"(.+?)`";").Groups[1].Value; if (-not $lenh) { throw "Không thấy $t" }
-            powershell.exe -NoProfile -ExecutionPolicy Bypass -EncodedCommand ([Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($lenh)))
+            powershell.exe -NoProfile -ExecutionPolicy Bypass -Command $lenh
             if ($LASTEXITCODE) { throw "$t lỗi" }
           }
       - name: Test
@@ -56,6 +61,19 @@ jobs:
           [Drawing.Graphics]::FromImage($b).CopyFromScreen(0, 0, 0, 0, $r.Size); $b.Save("$env:RUNNER_TEMP\anh\8-setup-token.png")
           $chay | Stop-Process -Force; Stop-Process $c.Id -Force; $env:PATH = $cu; Rename-Item 'C:\Program Files\Git-an' Git
           if (-not $chay) { exit 1 }
+      - name: Bấm đúp tệp đóng gói như nhân viên
+        if: always()
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File tests\win\thu-goi.ps1 -Goi "$env:RUNNER_TEMP\goi\MicChepLoi.exe" -Anh "$env:RUNNER_TEMP\anh"; exit $LASTEXITCODE
+      - name: Quét virus bằng Windows Defender
+        if: always()
+        shell: powershell
+        run: |
+          $mp = "$env:ProgramFiles\Windows Defender\MpCmdRun.exe"
+          Set-Service WinDefend -StartupType Automatic -ErrorAction SilentlyContinue; Start-Service WinDefend -ErrorAction SilentlyContinue
+          & $mp -SignatureUpdate | Select-Object -Last 2 | ForEach-Object { "      $_" }
+          & $mp -Scan -ScanType 3 -File "$env:RUNNER_TEMP\goi\MicChepLoi.exe" -DisableRemediation | ForEach-Object { "      $_" }
+          Write-Host "      Defender ma thoat: $LASTEXITCODE (0 = sach)"; exit $LASTEXITCODE
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: 'anh-${{ matrix.os }}', path: '${{ runner.temp }}/anh', retention-days: 3 }
