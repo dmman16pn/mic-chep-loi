@@ -38,16 +38,18 @@ Lần mở đầu tiên app hiện cửa sổ 3 bước:
 
 ## Cài trên Windows 10/11 (1 lần)
 
-Cần: tài khoản Claude Pro/Max **hoặc** tài khoản ChatGPT (có cả hai càng tốt). Không cần Visual Studio, không cần Node.js: app được biên dịch bằng `csc.exe` có sẵn trong Windows.
+Cần: tài khoản Claude Pro/Max **hoặc** tài khoản ChatGPT (có cả hai càng tốt). Không cần Node.js, không cần quyền quản trị.
 
-1. Tải repo về (nút **Code › Download ZIP**). **Chuột phải tệp ZIP › Extract All** để giải nén; chạy thẳng trong tệp ZIP sẽ không được.
-2. Mở thư mục `win`, bấm đúp **`cai-dat.bat`**. Windows hiện bảng xanh "Windows protected your PC" thì bấm *More info › Run anyway*. App được cài vào `%LOCALAPPDATA%\MicChepLoi`, có lối tắt trong Start Menu, tự mở lên và tự chạy khi khởi động máy.
+1. Nhận tệp **`MicChepLoi.exe`** (1 tệp duy nhất, khoảng 130 KB), bấm đúp. Windows hiện bảng xanh "Windows protected your PC" thì bấm *More info › Run anyway*.
+2. App tự cài vào `%LOCALAPPDATA%\MicChepLoi`, tạo icon ở màn hình và Start Menu, mở lên ngay và tự chạy khi khởi động máy. Tệp vừa nhận xoá được.
 3. Cửa sổ cài đặt hiện ra, đăng nhập **1 trong 2**:
    - **Claude**: bấm *Lấy token…* (máy chưa có Claude Code thì app hỏi rồi cài giúp) → đăng nhập ở trình duyệt → copy dòng `sk-ant-oat01-…` → bấm *Dán token…*. Token đã tạo trên máy khác dùng lại được. App thử kết nối trước, đúng mới lưu.
    - **ChatGPT**: bấm *Đăng nhập ChatGPT* (máy chưa có Codex thì app hỏi rồi cài giúp) → đăng nhập ở trình duyệt.
 4. Bấm *Thử micro* và nói một câu. Nếu báo Windows chặn: bấm *Mở cài đặt Micro*, bật *Cho phép ứng dụng máy tính truy cập micro*.
 
-Đăng nhập không được thì lý do hiện ngay trong cửa sổ cài đặt, và nằm ở `%APPDATA%\MicChepLoi\dang-nhap.jsonl`. **Nâng cấp**: tải bản mới, chạy lại `cai-dat.bat`; token, đăng nhập và sổ bài học giữ nguyên.
+Đăng nhập không được thì lý do hiện ngay trong cửa sổ cài đặt, và nằm ở `%APPDATA%\MicChepLoi\dang-nhap.jsonl`. **Nâng cấp**: bấm đúp tệp `MicChepLoi.exe` mới; token, đăng nhập và sổ bài học giữ nguyên. **Gỡ**: Cài đặt Windows › Ứng dụng › Mic Chép Lời.
+
+**Tự đóng gói từ mã nguồn**: `win\cai-dat.bat D:\MicChepLoi.exe` tạo ra tệp gửi nhân viên (dùng `csc.exe` có sẵn trong Windows); chạy `win\cai-dat.bat` không kèm gì thì đóng gói rồi cài luôn trên máy đó. Trên GitHub, mỗi lượt *Actions* cũng để sẵn tệp này sau khi đã qua hết phép thử.
 
 Icon micro xanh nằm góc phải màn hình và ở khay hệ thống (cạnh đồng hồ). Bấm vào icon để mở menu. Không dán được vào cửa sổ đang chạy quyền quản trị (Run as administrator): Windows không cho.
 
@@ -120,5 +122,5 @@ bash tests/thu-that.sh       # thử THẬT 16 lượt tiếng Việt cho cả 2
 ## Cấu trúc mã
 
 - `app/` — bản macOS (Swift): `Loi.swift` lõi (chép lời, sổ, nhật ký), `Phim.swift` phím để nói (luật nhận/từ chối, bộ nhận phím, số đo), `ChonPhim.swift` cửa sổ chọn phím, `main.swift` giao diện, `icon.swift` vẽ icon.
-- `win/` — bản Windows (C# 5, .NET Framework 4): `Loi.cs` lõi, `Claude.cs` micro Claude + phiên Codex, `GhiAm.cs` ghi âm, `Phim.cs` phím để nói, `App.cs` giao diện, `cai-dat.bat`.
+- `win/` — bản Windows (C# 5, .NET Framework 4): `Loi.cs` lõi, `Claude.cs` micro Claude + phiên Codex, `GhiAm.cs` ghi âm, `Phim.cs` phím để nói, `App.cs` giao diện, `CaiMay.cs` tự cài/nâng cấp/gỡ, `cai-dat.bat` đóng gói.
 - `tests/` — test macOS: `swift/` lõi + phím, `cua-so/` cửa sổ chọn phím (không hiện lên màn hình). `win/` test Windows: `tests\win\chay-test.ps1`, GitHub Actions tự chạy trên Windows Server 2022 và 2025 mỗi khi sửa `win/`, gồm cả bấm phím → ghi âm → chữ vào ô nhập.

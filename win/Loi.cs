@@ -144,7 +144,7 @@ namespace MicChepLoi
         public static string UrlNhanh { get { return Env("MIC_TRANSCRIBE_URL") ?? "https://chatgpt.com/backend-api/transcribe"; } }
         public static string UrlClaude { get { return Env("MIC_CLAUDE_URL") ?? "wss://api.anthropic.com/api/ws/speech_to_text/voice_stream"; } }
         public const int TranBai = 300;
-        public const string PhienBan = "2.7";
+        public const string PhienBan = "2.8";
         public static void BatTls()   // app biên dịch bằng csc cũ mặc định dùng TLS 1.0, các cổng đều từ chối
         {
             ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
@@ -357,7 +357,7 @@ namespace MicChepLoi
         public const string LenhCaiClaude = "[Net.ServicePointManager]::SecurityProtocol = 'Tls12'; irm https://claude.ai/install.ps1 | iex";
         public static ProcessStartInfo PowerShell(string lenh, bool giuCuaSo)
         {
-            var si = new ProcessStartInfo("powershell.exe", "-NoProfile -ExecutionPolicy Bypass " + (giuCuaSo ? "-NoExit " : "") + "-EncodedCommand " + Convert.ToBase64String(Encoding.Unicode.GetBytes(lenh)));
+            var si = new ProcessStartInfo("powershell.exe", "-NoProfile -ExecutionPolicy Bypass " + (giuCuaSo ? "-NoExit " : "") + "-Command \"" + lenh.Replace("\"", "\\\"") + "\"");   // để lệnh ở dạng đọc được: lệnh mã hoá dễ bị phần mềm diệt virus chặn
             si.UseShellExecute = false; return si;
         }
         public static ProcessStartInfo LenhCodex(string bin, string thamSo, bool an)
