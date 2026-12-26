@@ -13,7 +13,7 @@ if ($LASTEXITCODE) { throw 'Biên dịch test lỗi' }
 $py = (Get-Command python).Source
 $srv = Start-Process $py -ArgumentList "`"$goc\tests\may-chu-gia.py`"" -RedirectStandardOutput "$T\port" -NoNewWindow -PassThru
 try {
-    for ($i = 0; $i -lt 50 -and -not (Get-Content "$T\port" -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 100 }
+    for ($i = 0; $i -lt 300 -and -not (Get-Content "$T\port" -ErrorAction SilentlyContinue); $i++) { Start-Sleep -Milliseconds 100 }
     $P = (Get-Content "$T\port").Trim()
     Set-Content "$T\codex.cmd" "@`"$py`" `"$PSScriptRoot\codex-gia.py`"" -Encoding ascii
     $env:MIC_DU_LIEU = "$T\du lieu"; New-Item -ItemType Directory $env:MIC_DU_LIEU | Out-Null

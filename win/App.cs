@@ -196,7 +196,7 @@ namespace MicChepLoi
         public string TinGpt = "", TinClaude = "", TinMic = "";
         public CaiDat(App a) : base("Mic Chép Lời " + Loi.PhienBan + " — cài đặt", 620, 392)
         {
-            app = a;
+            app = a; TopMost = false;   // không che trang đăng nhập ở trình duyệt và cửa sổ lấy token
             Chu("Nói thành chữ ở bất kỳ ô nhập nào: " + app.CachNoi + " để bắt đầu nói, bấm 1 lần để dừng, chữ tự điền vào chỗ con trỏ.", 20, 14, 580, 42);
             may = Chu("", 20, 60, 580, 22); may.Font = Ve.Chu(Ve.Px(14), FontStyle.Bold);
             cl = Chu("", 20, 92, 400, 62); Nut("1. Lấy token…", 430, 90, 170, app.LayTokenClaude); Nut("2. Dán token…", 430, 126, 170, app.NhapTokenClaude);
