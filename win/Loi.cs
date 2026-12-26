@@ -1,5 +1,5 @@
 ﻿// Mic Chép Lời cho Windows — LÕI (không giao diện). Viết theo C# 5 để biên dịch bằng csc.exe có sẵn trong Windows 10/11.
-// Chép lời qua cổng ChatGPT (phiên Codex %USERPROFILE%\.codex\auth.json), sổ bài học "sai → đúng", nhật ký, đếm lỗi liền.
+// Chép lời bằng micro Claude hoặc ChatGPT (phiên Codex %USERPROFILE%\.codex\auth.json), dự phòng whisper; sổ bài học "sai → đúng", nhật ký, đếm lỗi liền.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -127,6 +127,7 @@ namespace MicChepLoi
         public void PhimKhac() { if (nhanLuc.HasValue) lanLan = true; chamCuoi = -100; }
     }
 
+    public enum May { Claude, ChatGPT }
     public class Bai { public int Id; public string Sai, Dung, Nguon, Ngay; public bool Bat; public int Dem; }
 
     public static class Loi
@@ -141,7 +142,14 @@ namespace MicChepLoi
         public static string CodexHome { get { return Env("CODEX_HOME") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".codex"); } }
         public static string FAuth { get { return Env("MIC_CODEX_AUTH") ?? Path.Combine(CodexHome, "auth.json"); } }
         public static string UrlNhanh { get { return Env("MIC_TRANSCRIBE_URL") ?? "https://chatgpt.com/backend-api/transcribe"; } }
+        public static string UrlClaude { get { return Env("MIC_CLAUDE_URL") ?? "wss://api.anthropic.com/api/ws/speech_to_text/voice_stream"; } }
         public const int TranBai = 300;
+        public const string PhienBan = "2.7";
+        public static void BatTls()   // app biên dịch bằng csc cũ mặc định dùng TLS 1.0, các cổng đều từ chối
+        {
+            ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;
+            ServicePointManager.DefaultConnectionLimit = Math.Max(10, ServicePointManager.DefaultConnectionLimit); ServicePointManager.Expect100Continue = false;
+        }
 
         public static string Iso() { return DateTime.UtcNow.ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", CultureInfo.InvariantCulture); }
         public static Dictionary<string, object> DocJson(string f) { try { return Json.Dict(Json.Parse(File.ReadAllText(f, Encoding.UTF8))); } catch { return null; } }
@@ -211,6 +219,95 @@ namespace MicChepLoi
             return text;
         }
 
+        // ---------- dấu chấm cuối câu ----------
+        static bool Co(string k, bool macDinh) { object v; return CauHinh().TryGetValue(k, out v) && v is bool ? (bool)v : macDinh; }
+        public static void DatCauHinh(string k, object v) { var c = CauHinh(); c[k] = v; GhiJson(FCauHinh, c); }
+        public static bool BoChamCuoi { get { return Co("bo_cham_cuoi", true); } }
+        public static bool HienIcon { get { return Co("hien_icon", true); } }
+        public static bool PhimBat { get { return Co("phim_bat", true); } }
+        public static bool NhacPhim { get { return Co("nhac_phim", true); } }
+        /// Bỏ dấu chấm ở CUỐI (cả "..." và "。"); giữ "?", "!" và dấu chấm giữa các câu.
+        public static string BoCham(string t) { return t.Trim().TrimEnd('.', '。', '…', ' '); }
+
+        // ---------- bộ máy chép lời ----------
+        public static string Ten(May m) { return m == May.Claude ? "Claude" : "ChatGPT"; }
+        public static string Duong(May m) { return m == May.Claude ? "claude" : "nhanh"; }   // "nhanh" = ChatGPT (giữ tên cũ trong nhật ký)
+        public static May Khac(May m) { return m == May.Claude ? May.ChatGPT : May.Claude; }
+        static May? MayTu(string s) { return s == "claude" ? May.Claude : s == "chatgpt" ? May.ChatGPT : (May?)null; }
+        /// Chưa chọn thì lấy bộ máy đã đăng nhập (Claude trước).
+        public static May MayChon { get { return MayTu(Env("MIC_BO_MAY")) ?? MayTu(Json.Chuoi(CauHinh(), "bo_may")) ?? (CoMay(May.Claude) || !DaDangNhap ? May.Claude : May.ChatGPT); } }
+        public static void DatMay(May m) { DatCauHinh("bo_may", m == May.Claude ? "claude" : "chatgpt"); }
+        public static bool CoMay(May m) { return m == May.Claude ? ClaudeToken() != null : DaDangNhap; }
+
+        // ---------- phiên Claude ----------
+        public static string FClaudeToken { get { return Path.Combine(ThuMuc, "claude-token"); } }
+        /// Bỏ MỌI khoảng trắng, xuống dòng, ký tự ẩn (kể cả ở giữa): copy từ cửa sổ lệnh hay bị ngắt dòng.
+        public static string SachToken(string t) { return new string((t ?? "").Where(c => c >= 0x21 && c <= 0x7E).ToArray()); }
+        /// Thứ tự: MIC_CLAUDE_TOKEN (test) › CLAUDE_CODE_OAUTH_TOKEN › tệp claude-token › dòng CLAUDE_CODE_OAUTH_TOKEN= trong cau-hinh.claude_env_file.
+        public static string ClaudeToken()
+        {
+            Func<string, string> sach = x => { var y = SachToken(x); return y.Length == 0 ? null : y; };
+            string t = Env("MIC_CLAUDE_TOKEN"); if (t != null) return sach(t);
+            t = sach(Env("CLAUDE_CODE_OAUTH_TOKEN")); if (t != null) return t;
+            try { t = sach(File.ReadAllText(FClaudeToken, Encoding.UTF8)); if (t != null) return t; } catch { }
+            try
+            {
+                string f = Json.Chuoi(CauHinh(), "claude_env_file");
+                if (f != null) { var m = Regex.Match(File.ReadAllText(Environment.ExpandEnvironmentVariables(f), Encoding.UTF8), "^CLAUDE_CODE_OAUTH_TOKEN=[\"']?([^\"'\\r\\n]+)", RegexOptions.Multiline); if (m.Success) return sach(m.Groups[1].Value); }
+            }
+            catch { }
+            return null;
+        }
+        /// Nối thử tới cổng thật bằng 1 giây im lặng. null = dùng được, còn lại là lý do.
+        public static string ThuClaudeToken(string t)
+        {
+            var kn = ClaudeKetNoi.Mo(t);
+            try { kn.Chep(new byte[32000], 12); } catch (Exception e) { return e.Message; }
+            return kn.HoanTat ? null : kn.LoiMsg ?? "Claude đóng kết nối giữa chừng";
+        }
+        /// Dọn, thử kết nối, được mới lưu. null = đã lưu; còn lại là lý do (token cũ giữ nguyên).
+        public static string ThuVaLuuClaudeToken(string t)
+        {
+            string s = SachToken(t), l = s.Length == 0 ? "Chưa có token nào được dán" : ThuClaudeToken(s);
+            if (l == null) try { Directory.CreateDirectory(ThuMuc); File.WriteAllText(FClaudeToken, s, new UTF8Encoding(false)); } catch (Exception e) { l = "Không ghi được tệp: " + e.Message; }
+            GhiDangNhap(May.Claude, l); return l;
+        }
+        public static string ChepClaude(string wav, ClaudeKetNoi kn)
+        {
+            byte[] am = Pcm(File.ReadAllBytes(wav));
+            if (kn == null || !kn.ConDung) { if (kn != null) kn.Dong(); kn = ClaudeKetNoi.Mo(null); }
+            if (kn == null) throw new Exception("Chưa có token Claude");
+            return kn.Chep(am, 12 + am.Length / 320000.0);   // đoạn dài thì cho thêm thời gian gửi
+        }
+        /// PCM trong tệp WAV (đọc đúng khối "data", không phải luôn ở byte 44).
+        public static byte[] Pcm(byte[] d)
+        {
+            if (d.Length <= 12 || Encoding.ASCII.GetString(d, 0, 4) != "RIFF") return d;
+            long i = 12;
+            while (i + 8 <= d.Length)
+            {
+                long n = BitConverter.ToUInt32(d, (int)i + 4);
+                if (Encoding.ASCII.GetString(d, (int)i, 4) == "data") return d.Skip((int)i + 8).Take((int)Math.Min(n, d.Length - i - 8)).ToArray();
+                i += 8 + n + (n & 1);
+            }
+            return new byte[0];
+        }
+        /// Nhật ký đăng nhập: để biết đăng nhập hỏng vì sao (không ghi token).
+        public static string FDangNhap { get { return Path.Combine(ThuMuc, "dang-nhap.jsonl"); } }
+        public static void GhiDangNhap(May m, string loi)
+        {
+            try
+            {
+                Directory.CreateDirectory(ThuMuc);
+                File.AppendAllText(FDangNhap, Json.Ghi(new Dictionary<string, object> { { "t", Iso() }, { "may", Ten(m) }, { "ok", loi == null }, { "loi", loi }, { "ban", PhienBan } }, false) + "\n", new UTF8Encoding(false));
+            }
+            catch { }
+        }
+        public static string DangNhapCuoi()
+        {
+            try { var d = Json.Dict(Json.Parse(File.ReadAllLines(FDangNhap, Encoding.UTF8).Last(x => x.Trim().Length > 0))); return Json.Chuoi(d, "may") + ": " + (Json.Chuoi(d, "loi") ?? "được"); } catch { return null; }
+        }
+
         // ---------- phiên ChatGPT (Codex) ----------
         public static string[] Token()
         {
@@ -220,16 +317,48 @@ namespace MicChepLoi
             return string.IsNullOrEmpty(a) ? null : new[] { a, Json.Chuoi(d, "account_id") };
         }
         public static bool DaDangNhap { get { return Token() != null; } }
+        /// Lấy lại PATH từ Windows: vừa cài Codex/Node xong thì app đang chạy vẫn giữ PATH cũ.
+        public static void LamMoiPath()
+        {
+            try
+            {
+                var ds = (Env("PATH") ?? "").Split(';').ToList();
+                foreach (var noi in new[] { EnvironmentVariableTarget.Machine, EnvironmentVariableTarget.User })
+                    foreach (var p in (Environment.GetEnvironmentVariable("PATH", noi) ?? "").Split(';'))
+                    { string q = Environment.ExpandEnvironmentVariables(p.Trim()); if (q.Length > 0 && !ds.Contains(q, StringComparer.OrdinalIgnoreCase)) ds.Add(q); }
+                Environment.SetEnvironmentVariable("PATH", string.Join(";", ds.ToArray()));
+            }
+            catch { }
+        }
+        static string TimTep(string ten, params string[] truoc)
+        {
+            LamMoiPath();
+            var ds = truoc.ToList();
+            foreach (var p in (Env("PATH") ?? "").Split(';'))
+            {
+                if (p.IndexOf("\\WindowsApps", StringComparison.OrdinalIgnoreCase) >= 0) continue;   // chỗ này là lối tắt mở app cửa sổ, không phải bản dòng lệnh
+                foreach (var duoi in new[] { ".exe", ".cmd" }) try { ds.Add(Path.Combine(p.Trim(), ten + duoi)); } catch { }
+            }
+            return ds.FirstOrDefault(p => { try { return !string.IsNullOrEmpty(p) && File.Exists(p); } catch { return false; } });
+        }
+        static string Thu(Environment.SpecialFolder f, string duoi) { return Path.Combine(Environment.GetFolderPath(f), duoi); }
+        /// Codex từ: bộ cài chính thức của OpenAI · app Codex/ChatGPT cho Windows (thư mục con đổi tên theo bản) · npm · WinGet · PATH.
         public static string TimCodex()
         {
-            var ds = new List<string>();
-            if (Env("MIC_CODEX_BIN") != null) ds.Add(Env("MIC_CODEX_BIN"));
-            string app = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), loc = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
-            ds.Add(Path.Combine(app, "npm\\codex.cmd"));
-            ds.Add(Path.Combine(loc, "Microsoft\\WinGet\\Links\\codex.exe"));
-            foreach (var p in (Env("PATH") ?? "").Split(Path.PathSeparator))
-                foreach (var ten in new[] { "codex.cmd", "codex.exe", "codex" }) { try { ds.Add(Path.Combine(p.Trim(), ten)); } catch { } }
-            return ds.FirstOrDefault(p => { try { return File.Exists(p); } catch { return false; } });
+            if (Env("MIC_CODEX_BIN") != null) return File.Exists(Env("MIC_CODEX_BIN")) ? Env("MIC_CODEX_BIN") : null;
+            string app = null, goc = Thu(Environment.SpecialFolder.LocalApplicationData, "OpenAI\\Codex\\bin");
+            try { if (Directory.Exists(goc)) app = Directory.GetFiles(goc, "codex.exe", SearchOption.AllDirectories).OrderByDescending(f => File.GetLastWriteTimeUtc(f)).FirstOrDefault(); } catch { }
+            return TimTep("codex", Thu(Environment.SpecialFolder.LocalApplicationData, "Programs\\OpenAI\\Codex\\bin\\codex.exe"), app,
+                Thu(Environment.SpecialFolder.ApplicationData, "npm\\codex.cmd"), Thu(Environment.SpecialFolder.LocalApplicationData, "Microsoft\\WinGet\\Links\\codex.exe"));
+        }
+        public static string TimClaudeCode() { return TimTep("claude", Thu(Environment.SpecialFolder.UserProfile, ".local\\bin\\claude.exe"), Thu(Environment.SpecialFolder.ApplicationData, "npm\\claude.cmd")); }
+        /// Lệnh PowerShell cài bản dòng lệnh chính thức. Chỉ chạy sau khi người dùng đồng ý.
+        public const string LenhCaiCodex = "[Net.ServicePointManager]::SecurityProtocol = 'Tls12'; $env:CODEX_NON_INTERACTIVE = '1'; irm https://chatgpt.com/codex/install.ps1 | iex";
+        public const string LenhCaiClaude = "[Net.ServicePointManager]::SecurityProtocol = 'Tls12'; irm https://claude.ai/install.ps1 | iex";
+        public static ProcessStartInfo PowerShell(string lenh, bool giuCuaSo)
+        {
+            var si = new ProcessStartInfo("powershell.exe", "-NoProfile -ExecutionPolicy Bypass " + (giuCuaSo ? "-NoExit " : "") + "-EncodedCommand " + Convert.ToBase64String(Encoding.Unicode.GetBytes(lenh)));
+            si.UseShellExecute = false; return si;
         }
         public static ProcessStartInfo LenhCodex(string bin, string thamSo, bool an)
         {
@@ -242,48 +371,49 @@ namespace MicChepLoi
         public static bool LamMoiPhien(int hanMs)
         {
             string bin = TimCodex(); if (bin == null) return false;
+            CodexPhien c = null;
             try
             {
-                var si = LenhCodex(bin, "app-server --listen stdio://", true);
-                si.RedirectStandardInput = true; si.RedirectStandardOutput = true; si.RedirectStandardError = true;
-                si.StandardOutputEncoding = Encoding.UTF8;
-                using (var p = Process.Start(si))
-                {
-                    p.ErrorDataReceived += (s, e) => { }; p.BeginErrorReadLine();
-                    bool ok = false;
-                    var luong = new Thread(() =>
-                    {
-                        try
-                        {
-                            p.StandardInput.WriteLine("{\"id\":1,\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"mic_chep_loi\",\"version\":\"2.0\"},\"capabilities\":{\"experimentalApi\":true}}}");
-                            p.StandardInput.Flush();
-                            string dong;
-                            while ((dong = p.StandardOutput.ReadLine()) != null)
-                            {
-                                var e = Json.Dict(Json.Parse(dong)); double id = Json.So(e, "id");
-                                if (id == 1)
-                                {
-                                    p.StandardInput.WriteLine("{\"method\":\"initialized\"}");
-                                    p.StandardInput.WriteLine("{\"id\":2,\"method\":\"account/read\",\"params\":{\"refreshToken\":true}}"); p.StandardInput.Flush();
-                                }
-                                else if (id == 2) { ok = !e.ContainsKey("error"); break; }
-                            }
-                        }
-                        catch { }
-                    });
-                    luong.IsBackground = true; luong.Start(); luong.Join(hanMs);
-                    try { if (!p.HasExited) p.Kill(); } catch { }
-                    return ok;
-                }
+                var ev = new ManualResetEvent(false); bool ok = false;
+                c = new CodexPhien(bin); c.Tat = l => ev.Set();
+                c.KhoiDong(() => c.Goi("account/read", new Dictionary<string, object> { { "refreshToken", true } }, e => { ok = !e.ContainsKey("error"); ev.Set(); }));
+                ev.WaitOne(hanMs); return ok;
             }
             catch { return false; }
+            finally { if (c != null) c.Dong(); }
+        }
+        /// Đăng nhập ChatGPT. moUrl: mở trang đăng nhập; xong(null) = được, xong(lý do) = hỏng, chỉ gọi 1 lần. Trả phiên để huỷ được.
+        public static CodexPhien DangNhapChatGPT(string bin, Action<string> moUrl, Action<string> xong)
+        {
+            int daBao = 0; CodexPhien c = new CodexPhien(bin);
+            Action<string> bao = l =>
+            {
+                if (Interlocked.Exchange(ref daBao, 1) != 0) return;
+                if (l == null) for (int i = 0; i < 20 && !DaDangNhap; i++) Thread.Sleep(100);
+                if (l == null && !DaDangNhap) l = "Đăng nhập xong nhưng không thấy tệp phiên " + FAuth;
+                GhiDangNhap(May.ChatGPT, l); c.Dong(); xong(l);
+            };
+            c.Tat = l => bao("Codex tự thoát" + (l.Length > 0 ? ": " + l : ""));
+            c.Nhan = e =>
+            {
+                if (Json.Chuoi(e, "method") != "account/login/completed") return;
+                object pa; e.TryGetValue("params", out pa); var d = Json.Dict(pa); object ok;
+                bao(d.TryGetValue("success", out ok) && ok is bool && (bool)ok ? null : Json.Chuoi(d, "error") ?? "OpenAI báo đăng nhập chưa xong");
+            };
+            c.KhoiDong(() => c.Goi("account/login/start", new Dictionary<string, object> { { "type", "chatgpt" } }, e =>
+            {
+                object r; e.TryGetValue("result", out r); string u = Json.Chuoi(Json.Dict(r), "authUrl");
+                if (u != null) { moUrl(u); return; }
+                object l; e.TryGetValue("error", out l); bao(Json.Chuoi(Json.Dict(l), "message") ?? "Codex không trả trang đăng nhập (bản Codex quá cũ?)");
+            }));
+            return c;
         }
 
         // ---------- chép lời ----------
         public static string ChepNhanh(string wav, bool thuLai)
         {
             var tk = Token(); if (tk == null) throw new WebException("Chưa đăng nhập ChatGPT");
-            ServicePointManager.SecurityProtocol |= (SecurityProtocolType)3072;   // TLS 1.2
+            BatTls();
             string ranh = "MicChepLoi-" + Guid.NewGuid().ToString("N");
             var rq = (HttpWebRequest)WebRequest.Create(UrlNhanh);
             rq.Method = "POST"; rq.Timeout = 20000; rq.ContentType = "multipart/form-data; boundary=" + ranh;
@@ -310,12 +440,18 @@ namespace MicChepLoi
                 throw new WebException(ma > 0 ? "Cổng chép lời ChatGPT trả HTTP " + ma : e.Message);
             }
         }
+        /// { tệp chạy, tệp model } hoặc null khi máy chưa cài đủ.
+        public static string[] TimWhisper()
+        {
+            string bin = Env("MIC_WHISPER_BIN"), mo = Env("MIC_WHISPER_MODEL") ?? Thu(Environment.SpecialFolder.UserProfile, ".cache\\whisper\\ggml-large-v3-turbo-q5_0.bin");
+            if (bin != null) return File.Exists(bin) ? new[] { bin, mo } : null;
+            if (!File.Exists(mo)) return null;
+            bin = TimTep("whisper-cli"); return bin == null ? null : new[] { bin, mo };
+        }
         public static string ChepWhisper(string wav)
         {
-            string bin = Env("MIC_WHISPER_BIN");
-            if (bin == null) foreach (var p in (Env("PATH") ?? "").Split(Path.PathSeparator)) { try { var f = Path.Combine(p.Trim(), "whisper-cli.exe"); if (File.Exists(f)) { bin = f; break; } } catch { } }
-            string mo = Env("MIC_WHISPER_MODEL") ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".cache\\whisper\\ggml-large-v3-turbo-q5_0.bin");
-            if (bin == null || !File.Exists(bin) || (Env("MIC_WHISPER_BIN") == null && !File.Exists(mo))) throw new Exception("Máy không có whisper dự phòng");
+            var w = TimWhisper(); if (w == null) throw new Exception("Máy không có whisper dự phòng");
+            string bin = w[0], mo = w[1];
             var si = new ProcessStartInfo(bin, "-m \"" + mo + "\" -l vi -nt -np -f \"" + wav + "\"");
             si.UseShellExecute = false; si.CreateNoWindow = true; si.RedirectStandardOutput = true; si.StandardOutputEncoding = Encoding.UTF8;
             using (var p = Process.Start(si))
@@ -345,36 +481,70 @@ namespace MicChepLoi
             if (lien >= 2 && bayGio - Json.So(d, "bao_luc") > 6 * 3600) { d["bao_luc"] = bayGio; bao = true; }
             tt[khoa] = d; GhiJson(FTT, tt);
             if (bao) BaoFn("🎤 Mic Chép Lời: " + (khoa == "nhanh"
-                ? "cổng chép lời ChatGPT hỏng 2 lượt liền (" + loi + "). Đang dùng dự phòng. Nếu do đăng nhập: chuột phải icon › Đăng nhập ChatGPT."
+                ? "cổng chép lời ChatGPT hỏng 2 lượt liền (" + loi + "). Đang dùng dự phòng. Nếu do đăng nhập: bấm icon › Đăng nhập ChatGPT."
+                : khoa == "claude" ? "micro Claude hỏng 2 lượt liền (" + loi + "). Đang dùng dự phòng. Nếu do token: bấm icon › Token Claude."
                 : "chép lời hỏng 2 lượt liền (" + loi + "). Nhật ký: " + FLuot));
             return bao;
         }
 
         // ---------- 1 lượt ----------
-        public static Dictionary<string, object> Chep(string wav, string app)
+        /// Bộ máy đã chọn trước, hỏng thì bộ máy kia, hỏng nữa thì whisper tại máy.
+        public static Dictionary<string, object> Chep(string wav, string app, string phim, ClaudeKetNoi kn)
         {
             Directory.CreateDirectory(ThuMuc);
-            var t0 = DateTime.UtcNow; long kich = new FileInfo(wav).Length;
-            var l = new Dictionary<string, object> { { "id", Guid.NewGuid().ToString() }, { "t", Iso() }, { "app", app ?? "" }, { "kb", kich / 1024 }, { "giay", Math.Max(0, kich - 44) / 32000 }, { "may", "windows" } };
-            string goc, duong = "nhanh";
-            try { goc = ChepNhanh(wav, true); DemLoi("nhanh", null); }
-            catch (Exception e)
+            var t0 = DateTime.UtcNow; long kich = new FileInfo(wav).Length; May chon = MayChon;
+            var l = new Dictionary<string, object> { { "id", Guid.NewGuid().ToString() }, { "t", Iso() }, { "app", app ?? "" }, { "kb", kich / 1024 }, { "giay", Math.Max(0, kich - 44) / 32000 }, { "may", "windows" }, { "may_chon", chon == May.Claude ? "claude" : "chatgpt" } };
+            if (!string.IsNullOrEmpty(phim)) l["phim"] = phim;
+            string goc = null, duong = "whisper"; var loiDs = new List<string>();
+            foreach (var m in new[] { chon, Khac(chon) })
             {
-                l["loi_nhanh"] = e.Message; DemLoi("nhanh", e.Message);
-                try { goc = ChepWhisper(wav); duong = "whisper"; }
+                try { goc = m == May.Claude ? ChepClaude(wav, kn) : ChepNhanh(wav, true); duong = Duong(m); DemLoi(duong, null); break; }
+                catch (Exception e)
+                {
+                    l["loi_" + Duong(m)] = e.Message; loiDs.Add(e.Message);
+                    if (m == chon || CoMay(m)) DemLoi(Duong(m), e.Message);   // bộ máy dự phòng chưa đăng nhập thì không tính hỏng
+                }
+            }
+            if (kn != null) kn.Dong();
+            if (goc == null)
+            {
+                try { goc = ChepWhisper(wav); }
                 catch (Exception e2)
                 {
-                    l["ok"] = false; l["ms"] = (int)(DateTime.UtcNow - t0).TotalMilliseconds; l["loi"] = e.Message + " · " + e2.Message;
+                    loiDs.Add(e2.Message);
+                    l["ok"] = false; l["ms"] = (int)(DateTime.UtcNow - t0).TotalMilliseconds; l["loi"] = string.Join(" · ", loiDs.ToArray());
                     GhiLuot(l); DemLoi("chep", (string)l["loi"]); return l;
                 }
             }
             var ds = DocSo(); var thay = new List<int>();
             string text = ApBai(goc, ds, thay);
+            if (BoChamCuoi) { string b = BoCham(text); if (b != text) { l["bo_cham"] = true; text = b; } }
             if (thay.Count > 0) { foreach (var b in ds) if (thay.Contains(b.Id)) b.Dem++; GhiSo(ds, false); }
             l["ok"] = text.Length > 0; l["duong"] = duong; l["ms"] = (int)(DateTime.UtcNow - t0).TotalMilliseconds;
             l["goc"] = goc; l["text"] = text; l["thay"] = thay.Cast<object>().ToList(); l["bai_bat"] = ds.Count(b => b.Bat);
             if (text.Length == 0) l["loi"] = "Không nghe rõ";
             GhiLuot(l); DemLoi("chep", null); return l;
+        }
+        /// Lý do ngắn đủ chỗ trong ô cạnh con trỏ; câu đầy đủ nằm ở nhật ký.
+        public static string LyDoNgan(string l, May m)
+        {
+            if (l.Contains("HTTP 401") || l.Contains("HTTP 403")) return m == May.Claude ? "token sai/hết hạn" : "phiên hết hạn";
+            if (l.Contains("HTTP 429")) return "hết lượt";
+            var r = Regex.Match(l, "HTTP \\d+"); if (r.Success) return r.Value;
+            if (l.StartsWith("Chưa có token")) return "chưa có token";
+            if (l.StartsWith("Chưa đăng nhập")) return "chưa đăng nhập";
+            if (l.Contains("không trả chữ")) return "quá lâu";
+            if (l.Contains("báo lỗi")) return "máy chủ báo lỗi";
+            return l.Contains("mất kết nối") || (m == May.ChatGPT && l.Length > 0) ? "mất kết nối" : "lỗi lạ";
+        }
+        /// Nhãn sau 1 lượt chép được. thay = bộ máy đã chọn hỏng, bộ máy khác chép thay.
+        public static string NhanLuot(Dictionary<string, object> l, out bool thay)
+        {
+            string duong = Json.Chuoi(l, "duong") ?? "", ten = duong == "claude" ? "Claude" : duong == "nhanh" ? "ChatGPT" : duong; May? m = MayTu(Json.Chuoi(l, "may_chon"));
+            thay = m.HasValue && Duong(m.Value) != duong;
+            if (thay) return Ten(m.Value) + " lỗi: " + LyDoNgan(Json.Chuoi(l, "loi_" + Duong(m.Value)) ?? "", m.Value) + " → " + ten;
+            object ms; double g = l.TryGetValue("ms", out ms) ? Convert.ToDouble(ms) / 1000 : 0;
+            return g.ToString("0.0", CultureInfo.InvariantCulture).Replace('.', ',') + "s · " + ten;
         }
         public static void GhiLuot(Dictionary<string, object> l) { Directory.CreateDirectory(ThuMuc); File.AppendAllText(FLuot, Json.Ghi(l, false) + "\n", new UTF8Encoding(false)); }
         public static List<Dictionary<string, object>> LuotGanDay(int n)
@@ -390,6 +560,14 @@ namespace MicChepLoi
             var r = new Dictionary<string, object> { { "tong_luot", File.Exists(FLuot) ? File.ReadAllLines(FLuot).Count(x => x.Trim().Length > 0) : 0 }, { "bai_bat", ds.Count(b => b.Bat) }, { "bai_tong", ds.Count } };
             if (ds.Count > 0) r["hoc_cuoi"] = ds.Max(b => b.Ngay);
             if (tot.Count > 0) { r["ms_tb"] = (int)tot.Average(x => Json.So(x, "ms")); r["ti_le_nhanh"] = 100 * tot.Count(x => Json.Chuoi(x, "duong") == "nhanh") / tot.Count; }
+            // So từng bộ máy bằng số thật (200 lượt gần nhất): số lượt trả chữ, thời gian TB, số lần hỏng.
+            var may = new List<string>();
+            foreach (var d in new[] { "claude", "nhanh", "whisper" })
+            {
+                var ok = tot.Where(x => Json.Chuoi(x, "duong") == d).ToList(); int hong = ls.Count(x => x.ContainsKey("loi_" + d));
+                if (ok.Count > 0 || hong > 0) may.Add((d == "claude" ? "Claude" : d == "nhanh" ? "ChatGPT" : d) + ": " + ok.Count + " lượt, TB " + (ok.Count == 0 ? 0 : ok.Average(x => Json.So(x, "ms")) / 1000).ToString("0.0", CultureInfo.InvariantCulture) + "s, hỏng " + hong);
+            }
+            r["may"] = may; r["may_chon"] = Ten(MayChon);
             return r;
         }
     }
