@@ -23,7 +23,7 @@ try {
     $hong = 0
     Write-Host '== Lõi'; & "$T\test.exe" loi; $hong += $LASTEXITCODE
     if ($App) {
-        Remove-Item "$($env:MIC_DU_LIEU)\*" -Force; Write-Host '== App thật'
+        $env:MIC_DU_LIEU = "$T\du lieu app"; New-Item -ItemType Directory $env:MIC_DU_LIEU | Out-Null; Write-Host '== App thật'
         $env:MIC_WAV_PHAT = 'C:\Windows\Media\Alarm01.wav'; $env:MIC_BO_MAY = 'claude'
         & "$T\test.exe" app "$env:LOCALAPPDATA\MicChepLoi\MicChepLoi.exe" $Anh; $hong += $LASTEXITCODE; $env:MIC_BO_MAY = $null
     }

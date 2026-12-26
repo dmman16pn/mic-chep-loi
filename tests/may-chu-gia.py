@@ -42,4 +42,4 @@ class H2(H):
         s.send_response(200 if ok else 401); s.send_header('Content-Length', str(len(b))); s.end_headers(); s.wfile.write(b)
     def log_message(s, *a): pass
 H = H2
-srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H); print(srv.server_port, flush=True); srv.serve_forever()
+srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H); srv.handle_error = lambda *a: None; print(srv.server_port, flush=True); srv.serve_forever()

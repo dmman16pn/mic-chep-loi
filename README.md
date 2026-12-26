@@ -2,7 +2,7 @@
 
 Nói thành chữ ở **bất kỳ ô nhập nào** trên **macOS và Windows** (Zalo, Chrome, Word, Messenger, ô chat AI…).
 Bấm **Shift 2 lần** → ô micro hiện ngay cạnh con trỏ → nói → bấm **Shift 1 lần** → khoảng 1 giây sau chữ tự điền vào đúng chỗ con trỏ.
-(Shift không gõ ra ký tự nào nên không làm bẩn ô chat. Trên Mac [đổi được sang phím khác](#đổi-phím-để-nói-macos).)
+(Shift không gõ ra ký tự nào nên không làm bẩn ô chat. [Đổi được sang phím khác](#đổi-phím-để-nói).)
 
 Chép lời bằng **micro Claude** (cùng cổng nút micro `/voice` của Claude Code dùng) hoặc **micro ChatGPT** (cùng cổng nút micro của ChatGPT/Codex) — **bấm icon micro để chọn**. Bộ máy đã chọn hỏng thì app tự dùng bộ máy kia, rồi whisper tại máy, nên không mất lượt nói.
 
@@ -38,35 +38,38 @@ Lần mở đầu tiên app hiện cửa sổ 3 bước:
 
 ## Cài trên Windows 10/11 (1 lần)
 
-Cần: tài khoản ChatGPT · **Codex CLI** (cài [Node.js](https://nodejs.org) rồi mở Command Prompt gõ `npm i -g @openai/codex`). Không cần Visual Studio — app được biên dịch bằng `csc.exe` có sẵn trong Windows.
+Cần: tài khoản Claude Pro/Max **hoặc** tài khoản ChatGPT (có cả hai càng tốt). Không cần Visual Studio, không cần Node.js: app được biên dịch bằng `csc.exe` có sẵn trong Windows.
 
-1. Tải repo về (nút **Code › Download ZIP** rồi giải nén, hoặc `git clone`).
-2. Mở thư mục `win`, bấm đúp **`cai-dat.bat`**. App được cài vào `%LOCALAPPDATA%\MicChepLoi`, có lối tắt trong Start Menu, và tự mở lên.
-3. Lần đầu: bấm **Đăng nhập** → cửa sổ Codex mở trình duyệt trang đăng nhập OpenAI → đăng nhập xong là dùng được.
-4. Nếu Windows chặn micro: Cài đặt › Quyền riêng tư › Micro › bật *Cho phép ứng dụng máy tính truy cập micro*.
+1. Tải repo về (nút **Code › Download ZIP**). **Chuột phải tệp ZIP › Extract All** để giải nén; chạy thẳng trong tệp ZIP sẽ không được.
+2. Mở thư mục `win`, bấm đúp **`cai-dat.bat`**. Windows hiện bảng xanh "Windows protected your PC" thì bấm *More info › Run anyway*. App được cài vào `%LOCALAPPDATA%\MicChepLoi`, có lối tắt trong Start Menu, tự mở lên và tự chạy khi khởi động máy.
+3. Cửa sổ cài đặt hiện ra, đăng nhập **1 trong 2**:
+   - **Claude**: bấm *Lấy token…* (máy chưa có Claude Code thì app hỏi rồi cài giúp) → đăng nhập ở trình duyệt → copy dòng `sk-ant-oat01-…` → bấm *Dán token…*. Token đã tạo trên máy khác dùng lại được. App thử kết nối trước, đúng mới lưu.
+   - **ChatGPT**: bấm *Đăng nhập ChatGPT* (máy chưa có Codex thì app hỏi rồi cài giúp) → đăng nhập ở trình duyệt.
+4. Bấm *Thử micro* và nói một câu. Nếu báo Windows chặn: bấm *Mở cài đặt Micro*, bật *Cho phép ứng dụng máy tính truy cập micro*.
 
-Icon micro xanh nằm góc phải màn hình và ở khay hệ thống (cạnh đồng hồ). Chuột phải để mở menu.
+Đăng nhập không được thì lý do hiện ngay trong cửa sổ cài đặt, và nằm ở `%APPDATA%\MicChepLoi\dang-nhap.jsonl`. **Nâng cấp**: tải bản mới, chạy lại `cai-dat.bat`; token, đăng nhập và sổ bài học giữ nguyên.
+
+Icon micro xanh nằm góc phải màn hình và ở khay hệ thống (cạnh đồng hồ). Bấm vào icon để mở menu. Không dán được vào cửa sổ đang chạy quyền quản trị (Run as administrator): Windows không cho.
 
 ## Cách dùng
 
 | Việc | Cách |
 |---|---|
-| Bắt đầu nói | Bấm **Shift 2 lần** nhanh (trong 0,4 giây) · (Mac: thêm `⌃⌥Space`, hoặc menu › *Bắt đầu nói*) |
+| Bắt đầu nói | Bấm **Shift 2 lần** nhanh (trong 0,4 giây) · (thêm: Mac `⌃⌥Space`, Windows `Ctrl + Alt + Space`, hoặc menu › *Bắt đầu nói*) |
 | Dừng & điền chữ | Bấm **Shift 1 lần** · hoặc bấm icon |
-| Chọn micro Claude / ChatGPT | **Bấm icon micro** (Mac) › *Bộ máy chép lời* · biểu tượng 🎤 trên thanh menu cũng mở menu này |
-| Đổi phím để nói | **Bấm icon micro** (Mac) › *Phím để nói* |
+| Chọn micro Claude / ChatGPT | **Bấm icon micro** › *Bộ máy chép lời* · biểu tượng 🎤 trên thanh menu cũng mở menu này |
+| Đổi phím để nói | **Bấm icon micro** › *Phím để nói* |
 | Huỷ | `Esc` |
-| Tạm tắt | Menu › *Tạm tắt 1 giờ* (mở app lại để bật ngay) |
-| Menu (Windows) | Chuột phải icon micro · icon ở khay hệ thống |
+| Tạm tắt | (Mac) Menu › *Tạm tắt 1 giờ* (mở app lại để bật ngay) · (Windows) Menu › *Thoát* |
 
 - Icon micro nổi kéo đi đâu cũng được; tắt được ở menu *Hiện icon nổi*.
-- Chữ được dán bằng ⌘V rồi trả lại clipboard cũ của bạn.
+- Chữ được dán bằng ⌘V (Windows: Ctrl+V) rồi trả lại clipboard cũ của bạn.
 - Nhãn sau mỗi lượt cho biết bộ máy nào đã chép (vd `0,6s · Claude`). Bộ máy đã chọn bị hỏng thì ô cạnh con trỏ hiện màu cam kèm lý do (vd `Claude lỗi: token sai/hết hạn → ChatGPT`); rê chuột lên icon để xem câu lỗi đầy đủ.
 - Mặc định **bỏ dấu chấm ở cuối** chữ dán vào (giữ `?`, `!` và dấu chấm giữa các câu). Tắt/bật ở menu › *Bỏ dấu chấm cuối câu* (`cau-hinh.json` `bo_cham_cuoi`).
 
 Gõ chữ hoa bằng Shift (Shift + chữ), giữ Shift lâu, Shift + bấm chuột, hay tổ hợp ⌘/Ctrl + Shift đều **không** bật micro.
 
-### Đổi phím để nói (macOS)
+### Đổi phím để nói
 
 Bấm icon micro › **Phím để nói** › **Bấm phím bạn thích…** rồi bấm thẳng phím đó trên bàn phím, hoặc chọn nhanh Shift, Option (Alt), F8, F9.
 
@@ -77,6 +80,7 @@ Bấm icon micro › **Phím để nói** › **Bấm phím bạn thích…** r�
 | Tổ hợp, vd `Ctrl + Option + M`, `Option + Space` | Bấm **1 lần** để nói, bấm lần nữa để dừng |
 
 - **Phím nào cũng chọn được**, kể cả phím chữ, phím âm lượng, độ sáng, phát nhạc. Phím có hệ quả thì cửa sổ hiện cảnh báo vàng để bạn tự quyết, vd chọn `A` thì không gõ được chữ A nữa. Chỉ 3 phím không dùng được: `Esc` (huỷ lượt nói), `Caps Lock` và `⌃⌥Space` (app đã dùng sẵn).
+- Windows: `Windows + L`, `Ctrl + Alt + Delete` và `Ctrl + Alt + Space` không chọn được; phím `Fn` thì Windows không nhìn thấy.
 - Bàn phím Apple: đã chọn F8 hoặc F9 thì bấm thẳng phím đó là được, không cần giữ `fn`. Phím `Fn`/🌐 dùng được nhưng macOS vẫn đổi bộ gõ hay mở emoji theo.
 - *Tắt phím, chỉ bấm icon* để tạm thôi dùng phím; chọn lại một phím bất kỳ là bật lại.
 
@@ -116,5 +120,5 @@ bash tests/thu-that.sh       # thử THẬT 16 lượt tiếng Việt cho cả 2
 ## Cấu trúc mã
 
 - `app/` — bản macOS (Swift): `Loi.swift` lõi (chép lời, sổ, nhật ký), `Phim.swift` phím để nói (luật nhận/từ chối, bộ nhận phím, số đo), `ChonPhim.swift` cửa sổ chọn phím, `main.swift` giao diện, `icon.swift` vẽ icon.
-- `win/` — bản Windows (C# 5, .NET Framework 4): `Loi.cs` lõi tương ứng, `App.cs` giao diện, `cai-dat.bat`. Bản này chưa có phần chọn bộ máy và đổi phím.
-- `tests/` — test macOS: `swift/` lõi + phím, `cua-so/` cửa sổ chọn phím (không hiện lên màn hình).
+- `win/` — bản Windows (C# 5, .NET Framework 4): `Loi.cs` lõi, `Claude.cs` micro Claude + phiên Codex, `GhiAm.cs` ghi âm, `Phim.cs` phím để nói, `App.cs` giao diện, `cai-dat.bat`.
+- `tests/` — test macOS: `swift/` lõi + phím, `cua-so/` cửa sổ chọn phím (không hiện lên màn hình). `win/` test Windows: `tests\win\chay-test.ps1`, GitHub Actions tự chạy trên Windows Server 2022 và 2025 mỗi khi sửa `win/`, gồm cả bấm phím → ghi âm → chữ vào ô nhập.
